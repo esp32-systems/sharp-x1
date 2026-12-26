@@ -597,6 +597,7 @@ void KEEPINRAM(MCHRunFrame)(bool draw) {
         if (!COMAppRunning()) break;
         #endif
     }
+    if (draw) VIDFrame();
     lineNow = 0;frame++;
     if ((frame & 15) == 0) flashed = drawn;
     MCHGetStatistics()->cycles += z80.totalCycles - before;

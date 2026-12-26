@@ -14,14 +14,14 @@ They are at the bottom of the run's page, under "Actions", and are kept for 90 d
 
 **First check that it basically works, on the PC and on the board** (the owner, 25th December 2026), with the commit that is to be released :
 
-1. On the PC, look at the picture that this leaves, which should have the monitor's `*` and 1200. Then the same with a game, `-start` :
+1. On the PC, look at the picture that this leaves, which should say "Make ready any device". Then the same with a game, `-start` :
 
 ```
-build/x1 -headless -speed 0 -frames 400 -type 'M1200\n' -screenshot 1.ppm
+build/x1 -headless -speed 0 -frames 400 -screenshot 1.ppm
 ```
 
 2. Run the tests in `tests.md`. All should pass.
-3. When GitHub has built it, `python3 source/scripts/flash.py` puts its file on the board, if the owner says that the board can be used. Then the same, with `control.py` : `reset`, `type`, `shot`, and `cores` for the speed, which should be 50 frames a second.
+3. When GitHub has built it, `python3 source/scripts/flash.py` puts its file on the board, if the owner says that the board can be used. Then the same, with `control.py` : `reset`, `type`, `shot`, and `cores` for the speed, which should be 62 frames a second.
 
 If all that is right :
 

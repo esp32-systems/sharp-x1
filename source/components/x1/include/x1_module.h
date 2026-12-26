@@ -86,6 +86,7 @@ void MCHDrawNextFrame(void);
 MCHSTATISTICS *MCHGetStatistics(void);
 //      x1_video.c
 bool VIDInitialise(void);
+void VIDFrame(void);                                                                // That is all of a frame. (Its last line may not have been sent)
 bool VIDReady(void);                                                                // The last frame has all been drawn
 void VIDFlush(void);                                                                // Wait until it has
 bool VIDTakeRedraw(void);                                                           // VIDRedraw() was called : told once

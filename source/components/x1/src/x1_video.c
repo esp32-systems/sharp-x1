@@ -108,19 +108,19 @@ static void KEEPINRAM(_Do)(const MCHLINE *l) {
     if (!(l->line & 1)) { isEven = isSame;return; }                                 // Two at once
     const int y = (DSP_HEIGHT - l->height * SCALE / 2) / 2 + (l->line >> 1) * SCALE;
     if ((isSame && isEven) || y < 0 || y + SCALE > DSP_HEIGHT) return;
-    static uint32_t first[DSP_STRIDE / 4];
+    static uint32_t first[DSP_STRIDE / 4],second[DSP_STRIDE / 4];
     const MCHLINE *above = &seen[l->line - 1];
     _Build(first,(above->columns == l->columns && above->isWide == l->isWide) ? above : l); // (It may have changed between them.)
+    _Build(second,l);
     uint8_t *buffer = DSPRowBuffer();
     memcpy(buffer + left,first,bytes);
     DSPRowOutput(buffer,left,bytes,y,1);
     buffer = DSPRowBuffer();
-    _Build((uint32_t *)(buffer + left),l);
+    memcpy(buffer + left,second,bytes);
     DSPRowOutput(buffer,left,bytes,y + 2,1);
     buffer = DSPRowBuffer();
     uint32_t *to = (uint32_t *)(buffer + left);
-    _Build(to,l);
-    for (int i = 0;i < bytes / 4;i++) to[i] = ((to[i] >> 1) & 0x7F7F7F7F) + ((first[i] >> 1) & 0x7F7F7F7F);
+    for (int i = 0;i < bytes / 4;i++) to[i] = ((second[i] >> 1) & 0x7F7F7F7F) + ((first[i] >> 1) & 0x7F7F7F7F);
     DSPRowOutput(buffer,left,bytes,y + 1,1);
 }
 
@@ -134,12 +134,14 @@ static void KEEPINRAM(_Do)(const MCHLINE *l) {
 
 static bool _QueueInitialise(void) { return true; }
 void VIDLine(const MCHLINE *l) { _Do(l); }
+void VIDFrame(void) { }
 bool VIDReady(void) { return true; }
 void VIDFlush(void) { }
 
 #else
 
 #define JOBS            (512)                                                       // More than a frame, and a power of 2
+#define MOST_LEFT       (64)                                                        // Of the last frame, for another to be drawn
 #define WAKE_AT         (8)                                                         // Waking the task costs more than queueing.
 #define VIDEO_CORE      (1)
 #define VIDEO_PRIORITY  (3)                                                         // Below the sound's and USB's
@@ -167,10 +169,12 @@ void KEEPINRAM(VIDLine)(const MCHLINE *l) {
     if (added - GET(taken) >= JOBS) { _Wake();while (added - GET(taken) >= JOBS) { } }
     memcpy(&jobs[added % JOBS],l,sizeof(MCHLINE));
     SET(added,added + 1);
-    if (l->line + 1 == l->height || added - GET(taken) >= WAKE_AT) _Wake();
+    if (added - GET(taken) >= WAKE_AT) _Wake();
 }
 
-bool KEEPINRAM(VIDReady)(void) { return GET(taken) == GET(added); }
+void KEEPINRAM(VIDFrame)(void) { if (added != GET(taken)) _Wake(); }
+
+bool KEEPINRAM(VIDReady)(void) { return added - GET(taken) < MOST_LEFT; }
 
 /**
  * @brief      Wait until everything queued is drawn, as the frame buffer is wanted.
@@ -178,7 +182,7 @@ bool KEEPINRAM(VIDReady)(void) { return GET(taken) == GET(added); }
 void VIDFlush(void) {
     if (xTaskGetCurrentTaskHandle() == task) return;                                // (It is the drawing that wants it.)
     _Wake();
-    while (!VIDReady()) vTaskDelay(1);
+    while (GET(taken) != GET(added)) vTaskDelay(1);
 }
 
 static bool _QueueInitialise(void) {
