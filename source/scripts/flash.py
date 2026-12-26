@@ -17,7 +17,7 @@
 #
 import glob,os,shutil,subprocess,sys,tempfile
 
-REPOSITORY = "esp32-systems/x1"
+REPOSITORY = "esp32-systems/sharp-x1"
 NAME = "x1-board"
 
 def Esptool():
