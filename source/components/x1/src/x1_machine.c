@@ -29,7 +29,6 @@
 #include <string.h>
 #include <stdlib.h>
 #include "common_module.h"
-#include "ay8910_module.h"
 #include "x1_module.h"
 #include "x1_local.h"
 #include "ym2151_module.h"
@@ -85,6 +84,17 @@ static bool turbo = false;
 static int turboRate = 1;
 static uint32_t frame = 0;
 
+//
+//      When things were last written, as how many frames had been drawn. A line is only worked out again if something in it has been since.
+//
+#define PART            (4)                                                         // Bits of a video address that share one
+static uint32_t drawn = 1;
+static uint32_t textWritten[0x800 >> PART],graphicsWritten[PLANE >> PART];
+static uint32_t shapesWritten = 0,settingsWritten = 0,flashed = 0;
+static uint32_t lineDrawn[MCH_LINES];                                               // For each line : when, and what it has
+static uint8_t lineHas[MCH_LINES];
+enum { HAS_SHAPES = 1,HAS_FLASHING = 2 };
+
 static inline int KEEPINRAM(_Time)(void) { return (int)base + ((rate == 1) ? z80.elapsed : z80.elapsed / rate); } // In the line
 int64_t KEEPINRAM(MCHNow)(void) { return lineStart + _Time(); }
 int64_t MCHClock(void) { return lineStart; }
@@ -114,6 +124,7 @@ void MCHPoke(uint16_t a,uint8_t data) { ram[a] = data; }
  * @brief      Work out its times. The clock for the dots is 42.95MHz, divided by 3 or 6, or by 2 or 4 with the turbo's 400 lines.
  */
 static void _SetTimes(void) {
+    settingsWritten = drawn;
     const bool isFast = (screenMode & 1) != 0,isWide = (portC & 0x40) != 0;
     const double dots = 42954545.0 / (isFast ? 2 : 3) / (isWide ? 2 : 1);
     across = crtc[0] + 1;columns = crtc[1];down = crtc[6];raster = (crtc[9] & 31) + 1;
@@ -129,6 +140,7 @@ static void _SetTimes(void) {
 }
 
 static void _CRTCWrite(uint8_t data) {
+    if (crtc[crtcSelected] == data) return;
     crtc[crtcSelected] = data;
     _SetTimes();
 }
@@ -177,6 +189,7 @@ static void _WriteShape(uint16_t port,uint8_t data) {
     const int plane = (port >> 8) & 3;
     int line;
     if (plane == 0) return;
+    shapesWritten = drawn;
     if (isTurbo && (screenMode & 0x20)) shapes[(plane - 1) * 0x800 + characters[_FindPlace(true)] * 8 + ((port >> 1) & 7)] = data;
     else {
         const int at = characters[_Beam(&line)];
@@ -241,7 +254,7 @@ static void _WriteTurbo(uint16_t port,uint8_t data) {
     if (port >= 0x1F80 && port < 0x1F90) DMAWrite(data);
     if ((port & 0xFFFC) == 0x1F90) SIOWrite(port & 3,data);
     if ((port & 0xFFFC) == 0x1FA0) CTCWrite(CTC_TURBO,port & 3,data,MCHNow());
-    if ((port & 0xFFF0) == 0x1FD0) { screenMode = data;planes = graphics + ((data & 0x10) ? 3 * PLANE : 0);_SetTimes(); }
+    if ((port & 0xFFF0) == 0x1FD0 && data != screenMode) { screenMode = data;planes = graphics + ((data & 0x10) ? 3 * PLANE : 0);_SetTimes(); }
 }
 
 static uint8_t KEEPINRAM(_In)(uint16_t port) {
@@ -262,7 +275,7 @@ static uint8_t KEEPINRAM(_In)(uint16_t port) {
         case 8:     return (port & 1) && crtcSelected >= 12 && crtcSelected < 18 ? crtc[crtcSelected] : 0xFF;
         case 9:     return SUBRead();
         case 10:    return ((port & 3) == 1) ? _ReadPortB() : ((port & 3) == 2) ? portC : ((port & 3) == 0) ? portA : 0xFF; // (A is what was written.)
-        case 11:    { const int r = AYSelected();return (r >= 14) ? KEYJoystick(r - 14) : AYRead(); }
+        case 11:    { const int r = AUDSelectedAY();return (r >= 14) ? KEYJoystick(r - 14) : AUDReadAY(); }
         case 15:    return isTurbo ? _ReadTurbo(port) : 0xFF;
     }
     return 0xFF;
@@ -270,13 +283,15 @@ static uint8_t KEEPINRAM(_In)(uint16_t port) {
 
 static void KEEPINRAM(_Out)(uint16_t port,uint8_t data) {
     if (isTogether) {
-        const int a = port & (PLANE - 1),which = port >> 14;                        // 0 is all, and the others leave one out.
+        const int a = port & (PLANE - 1),which = port >> 14;
+        graphicsWritten[a >> PART] = drawn;                       // 0 is all, and the others leave one out.
         if (which != 1) planes[a] = data;
         if (which != 2) planes[a + PLANE] = data;
         if (which != 3) planes[a + 2 * PLANE] = data;
         return;
     }
-    if (port >= 0x4000) { planes[port - 0x4000] = data;return; }
+    if (port >= 0x4000) { planes[port - 0x4000] = data;graphicsWritten[(port & (PLANE - 1)) >> PART] = drawn;return; }
+    if (port >= 0x2000) textWritten[(port & 0x7FF) >> PART] = drawn;
     if (port >= 0x3000) { characters[(port & 0x7FF) | (isTurbo ? port & 0x800 : 0)] = data;return; }
     if (port >= 0x2000) { attributes[port & 0x7FF] = data;return; }
     if (port < 0x1000) {
@@ -290,8 +305,10 @@ static void KEEPINRAM(_Out)(uint16_t port,uint8_t data) {
     }
     switch((port >> 8) & 15) {
         case 0: case 1: case 2:
+                    if (palette[(port >> 8) & 3] != data) settingsWritten = drawn;
                     palette[(port >> 8) & 3] = data;break;
-        case 3:     priority = data;break;
+        case 3:     if (priority != data) settingsWritten = drawn;
+                    priority = data;break;
         case 4: case 5: case 6: case 7:
                     _WriteShape(port,data);break;
         case 8:     if (port & 1) _CRTCWrite(data); else crtcSelected = data & 31;
@@ -303,8 +320,8 @@ static void KEEPINRAM(_Out)(uint16_t port,uint8_t data) {
             if ((port & 3) == 3 && (data & 0x80)) { portA = 0;_WritePortC(0); }      // Its mode : all are 0.
             if ((port & 3) == 3 && !(data & 0x80)) _WritePortC((data & 1) ? portC | (1 << ((data >> 1) & 7)) : portC & ~(1 << ((data >> 1) & 7)));
             break;
-        case 11:    AYWrite(data);break;
-        case 12:    AYSelect(data & 15);break;
+        case 11:    AUDWriteAY(data,MCHNow());break;
+        case 12:    AUDSelectAY(data & 15);break;
         case 13:    isIPL = true;_Map();break;
         case 14:    isIPL = false;_Map();break;
         case 15:    if (isTurbo) _WriteTurbo(port,data);
@@ -426,6 +443,7 @@ void MCHReset(void) {
     for (int a = 0;a < 0x8000;a += f->size) memcpy(ipl + a,f->data,f->size);
     font8 = roms[ROM_FONT8].data;kanji = _JoinKanji();font16 = (roms[ROM_FONT16].data != NULL) ? roms[ROM_FONT16].data : nowhere;
     memset(ram,0,0x10000);memset(attributes,0,0x800);memset(characters,0,0x1000);memset(shapes,0,0x1800);memset(graphics,0,6 * PLANE);
+    memset(textWritten,0,sizeof(textWritten));memset(graphicsWritten,0,sizeof(graphicsWritten));
     memset(crtc,0,sizeof(crtc));memcpy(crtc,usual,sizeof(usual));
     MCHPressReset();
     VIDRedraw();
@@ -467,6 +485,7 @@ static void KEEPINRAM(_Text)(MCHLINE *job,int row,int l) {
     const bool isTall = (attributes[from & 0x7FF] & 0x40) != 0;                     // Only if the first of the row is
     const bool isHigh = (screenMode & 3) == 3,is16 = isTurbo && (screenMode & 4);
     if (isHigh) l >>= 1;                                                            // (Each line is shown twice.)
+    int has = 0;
     for (int x = 0;x < shown;x++) {
         const int at = (from + x) & 0x7FF,a = attributes[at],c = characters[at];
         const int k = isTurbo ? characters[0x800 + at] : 0;
@@ -482,12 +501,14 @@ static void KEEPINRAM(_Text)(MCHLINE *job,int row,int l) {
             b = r = g = (y < 16 && kanji != NULL) ? kanji[n & 0x1FFFF] : 0;
             if ((k & 0x20) && l == raster - 1) b = r = g = 0xFF;                    // Underlined
         } else if (a & 0x20) {
+            has |= HAS_SHAPES;
             const uint8_t *s = shapes + c * 8 + y;
             if (y < 8) { b = s[0];r = s[0x800];g = s[0x1000]; } else b = r = g = 0;
         } else b = r = g = is16 ? ((y < 16) ? font16[c * 16 + y] : 0) : (y < 8) ? font8[c * 8 + y] : 0;
         if (!(a & 1)) b = 0;
         if (!(a & 2)) r = 0;
         if (!(a & 4)) g = 0;
+        if (a & 0x10) has |= HAS_FLASHING;
         if ((a >> 3 & 1) ^ ((a >> 4) & (frame >> 4) & 1)) { b ^= 0xFF;r ^= 0xFF;g ^= 0xFF; } // The other way round, or flashing
         if (a & 0x80) {                                                             // Twice as wide : over the next one
             job->text[0][x] = twice[b >> 4];job->text[1][x] = twice[r >> 4];job->text[2][x] = twice[g >> 4];
@@ -496,12 +517,31 @@ static void KEEPINRAM(_Text)(MCHLINE *job,int row,int l) {
         }
         job->text[0][x] = b;job->text[1][x] = r;job->text[2][x] = g;
     }
+    lineHas[job->line] = has;
 }
 
-static void KEEPINRAM(_Draw)(void) {
+/**
+ * @return     false if nothing in a line has been written to since it was last drawn
+ */
+static bool KEEPINRAM(_IsNew)(int line,int row,int l) {
+    const uint32_t when = lineDrawn[line];
+    if (settingsWritten >= when || ((lineHas[line] & HAS_SHAPES) && shapesWritten >= when) || ((lineHas[line] & HAS_FLASHING) && flashed >= when)) return true;
+    const int from = start + row * columns,bank = (((isTurbo && (screenMode & 2)) ? l >> 1 : l) & 7) * 0x800;
+    for (int at = from & ~((1 << PART) - 1);at < from + columns;at += 1 << PART) {
+        const int a = at & 0x7FF;
+        if (textWritten[a >> PART] >= when || graphicsWritten[(bank + a) >> PART] >= when) return true;
+    }
+    if (row == 0) return false;                                                     // (Tall characters look at the row above.)
+    for (int at = (from - columns) & ~((1 << PART) - 1);at < from;at += 1 << PART) if (textWritten[(at & 0x7FF) >> PART] >= when) return true;
+    return false;
+}
+
+static void KEEPINRAM(_Draw)(bool all) {
     static MCHLINE job;
     const int row = lineNow / raster,l = lineNow - row * raster;
     const bool isHigh = shownLines > 260;
+    if (!all && !_IsNew(lineNow,row,l)) { if (!isHigh) return; if (!_IsNew(lineNow ^ 1,(lineNow ^ 1) / raster,(lineNow ^ 1) % raster)) return; } // (Two are drawn together.)
+    lineDrawn[lineNow] = drawn;job.isAll = all;
     job.line = lineNow;job.height = (shownLines > MCH_LINES) ? MCH_LINES : shownLines;
     job.isWide = (portC & 0x40) != 0;
     const int most = job.isWide ? MCH_COLUMNS / 2 : MCH_COLUMNS;
@@ -537,7 +577,7 @@ static void KEEPINRAM(_RunLine)(void) {
     }
     base -= lineLength;
     lineStart += lineLength;
-    AYRun(lineLength >> 1);                                                         // (It has half the Z80's clock.)
+    AUDAdvance(lineStart);
 }
 
 void KEEPINRAM(MCHRunFrame)(bool draw) {
@@ -545,14 +585,18 @@ void KEEPINRAM(MCHRunFrame)(bool draw) {
     rate = turbo ? turboRate : 1;
     KEYUpdate();TAPUpdate();DSKUpdate();
     const bool isBlank = columns == 0 || shownLines < 2;
+    static bool wasBlank = false;
+    const bool all = draw && (VIDTakeRedraw() || isBlank != wasBlank);
+    if (draw) { wasBlank = isBlank;drawn++; }
     if (draw && isBlank) { static const MCHLINE none = { .height = 1 };VIDLine(&none); }
     for (lineNow = 0;lineNow < frameLines;lineNow++) {
-        if (draw && !isBlank && lineNow < shownLines && lineNow < MCH_LINES) _Draw();
+        if (draw && !isBlank && lineNow < shownLines && lineNow < MCH_LINES) _Draw(all);
         _RunLine();
         #ifdef CPU_DEBUGGER
         if (!COMAppRunning()) break;
         #endif
     }
     lineNow = 0;frame++;
+    if ((frame & 15) == 0) flashed = drawn;
     MCHGetStatistics()->cycles += z80.totalCycles - before;
 }

@@ -37,6 +37,7 @@ typedef struct {
     uint8_t priority,palette[3];                                                    // Which colours are in front ; blue, red, green for each
     uint8_t text[3][MCH_COLUMNS];                                                   // Blue, red, green
     uint8_t graphics[3][MCH_COLUMNS];
+    bool isAll;                                                                     // Draw it even if it is the same. (This has to be the last.)
 } MCHLINE;
 
 typedef struct {
@@ -87,12 +88,18 @@ MCHSTATISTICS *MCHGetStatistics(void);
 bool VIDInitialise(void);
 bool VIDReady(void);                                                                // The last frame has all been drawn
 void VIDFlush(void);                                                                // Wait until it has
+bool VIDTakeRedraw(void);                                                           // VIDRedraw() was called : told once
 void VIDRedraw(void);                                                               // All of the next
 void VIDLine(const MCHLINE *l);
 //      x1_sound.c
 bool AUDInitialise(int sampleRate);
 void AUDReset(void);
 void AUDFill(int16_t *stereo,int frames);
+void AUDAdvance(int64_t now);                                                       // The machine has got to here
+void AUDSelectAY(int reg);
+int AUDSelectedAY(void);
+uint8_t AUDReadAY(void);
+void AUDWriteAY(uint8_t data,int64_t now);
 uint8_t AUDReadFM(int64_t now);                                                     // The YM2151's status
 void AUDWriteFM(int reg,uint8_t data,int64_t now);                                  // 0 : which register, 1 : its data
 //      x1_sub.c : the 80C49 that has the keyboard, the tape's buttons and the clock

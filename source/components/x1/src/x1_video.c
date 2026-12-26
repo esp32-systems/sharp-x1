@@ -17,6 +17,7 @@
 //
 
 #include <string.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include "common_module.h"
 #include "display_module.h"
@@ -85,17 +86,15 @@ static void KEEPINRAM(_Build)(uint32_t *to,const MCHLINE *l) {
  * @brief      Draw a line, if it isn't what is there already.
  */
 static void KEEPINRAM(_Do)(const MCHLINE *l) {
-    static bool all = false,isEven = false;
+    static bool isEven = false;
     static MCHLINE shape;                                                           // Its columns, height and so on
-    if (l->line == 0) {
-        all = redraw;redraw = false;
-        if (l->columns != shape.columns || l->height != shape.height || l->isWide != shape.isWide || l->isHigh != shape.isHigh) {
-            shape = *l;all = true;
-            DSPFillRect(0,0,DSP_WIDTH,DSP_HEIGHT,0);DSPFlush(0,DSP_HEIGHT);
-        }
+    if (l->line == 0 && (l->columns != shape.columns || l->height != shape.height || l->isWide != shape.isWide || l->isHigh != shape.isHigh)) {
+        shape = *l;
+        DSPFillRect(0,0,DSP_WIDTH,DSP_HEIGHT,0);DSPFlush(0,DSP_HEIGHT);
+        memset(seen,0xFF,MCH_LINES * sizeof(MCHLINE));
     }
     if (l->columns == 0) return;
-    const bool isSame = !all && memcmp(&seen[l->line],l,sizeof(MCHLINE)) == 0;
+    const bool isSame = !l->isAll && memcmp(&seen[l->line],l,offsetof(MCHLINE,isAll)) == 0;
     if (!isSame) memcpy(&seen[l->line],l,sizeof(MCHLINE));
     const int bytes = l->columns * (l->isWide ? 32 : 16) * DSP_BYTES_PER_PIXEL,left = (DSP_STRIDE - bytes) / 2 / 12 * 12;
     if (!l->isHigh) {
@@ -198,3 +197,4 @@ bool VIDInitialise(void) {
 }
 
 void VIDRedraw(void) { redraw = true; }
+bool VIDTakeRedraw(void) { const bool was = redraw;redraw = false;return was; }
