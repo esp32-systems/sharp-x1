@@ -109,7 +109,8 @@ static void KEEPINRAM(_Do)(const MCHLINE *l) {
     const int y = (DSP_HEIGHT - l->height * SCALE / 2) / 2 + (l->line >> 1) * SCALE;
     if ((isSame && isEven) || y < 0 || y + SCALE > DSP_HEIGHT) return;
     static uint32_t first[DSP_STRIDE / 4];
-    _Build(first,&seen[l->line - 1]);
+    const MCHLINE *above = &seen[l->line - 1];
+    _Build(first,(above->columns == l->columns && above->isWide == l->isWide) ? above : l); // (It may have changed between them.)
     uint8_t *buffer = DSPRowBuffer();
     memcpy(buffer + left,first,bytes);
     DSPRowOutput(buffer,left,bytes,y,1);

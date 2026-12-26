@@ -536,11 +536,11 @@ static bool KEEPINRAM(_IsNew)(int line,int row,int l) {
     return false;
 }
 
-static void KEEPINRAM(_Draw)(bool all) {
+static void KEEPINRAM(_Draw)(bool all,bool isChanged) {
     static MCHLINE job;
     const int row = lineNow / raster,l = lineNow - row * raster;
     const bool isHigh = shownLines > 260;
-    if (!all && !_IsNew(lineNow,row,l)) { if (!isHigh) return; if (!_IsNew(lineNow ^ 1,(lineNow ^ 1) / raster,(lineNow ^ 1) % raster)) return; } // (Two are drawn together.)
+    if (!isChanged && !_IsNew(lineNow,row,l)) { if (!isHigh) return; if (!_IsNew(lineNow ^ 1,(lineNow ^ 1) / raster,(lineNow ^ 1) % raster)) return; } // (Two are drawn together.)
     lineDrawn[lineNow] = drawn;job.isAll = all;
     job.line = lineNow;job.height = (shownLines > MCH_LINES) ? MCH_LINES : shownLines;
     job.isWide = (portC & 0x40) != 0;
@@ -588,9 +588,10 @@ void KEEPINRAM(MCHRunFrame)(bool draw) {
     static bool wasBlank = false;
     const bool all = draw && (VIDTakeRedraw() || isBlank != wasBlank);
     if (draw) { wasBlank = isBlank;drawn++; }
+    const bool isChanged = all || settingsWritten + 1 >= drawn;                     // Its size or colours did, perhaps half way down the last one
     if (draw && isBlank) { static const MCHLINE none = { .height = 1 };VIDLine(&none); }
     for (lineNow = 0;lineNow < frameLines;lineNow++) {
-        if (draw && !isBlank && lineNow < shownLines && lineNow < MCH_LINES) _Draw(all);
+        if (draw && !isBlank && lineNow < shownLines && lineNow < MCH_LINES) _Draw(all,isChanged);
         _RunLine();
         #ifdef CPU_DEBUGGER
         if (!COMAppRunning()) break;
