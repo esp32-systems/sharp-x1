@@ -146,6 +146,12 @@ static void _BrowseTape(void) { _Browse(-1,false); }
 static void _BrowseDisk0(void) { _Browse(0,false); }
 static void _BrowseDisk1(void) { _Browse(1,false); }
 static void _BrowseStart(void) { _Browse(0,true); }
+static void _StartTape(void) {                                                      // The tape that is in, or if there is none choose something
+    char name[FS_MAXFILENAMESIZE+1];
+    snprintf(name,sizeof(name),"%s",TAPWhere());
+    if (name[0] == '\0') { _BrowseStart();return; }
+    if (INPStart(name)) _Close(); else _Say("It can't be used");
+}
 static void _Model(char *buffer,int size) { snprintf(buffer,size,"%s",MCHModelName(MCHGetModel())); }
 
 /**
@@ -172,6 +178,7 @@ static const ITEM items[] = {
     { "Disk 0",_Disk0,NULL,_BrowseDisk0 },
     { "Disk 1",_Disk1,NULL,_BrowseDisk1 },
     { "Tape",_Tape,NULL,_BrowseTape },
+    { "Load and run the tape",NULL,NULL,_StartTape },
     { "Rewind it",_Position,NULL,_Rewind },
     { "Tapes load",_Fast,_ChangeFast,NULL },
     { NULL,NULL,NULL,NULL },

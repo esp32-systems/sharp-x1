@@ -66,6 +66,7 @@ Arrow keys move and change, and RETURN chooses. What you choose is kept in `x1.c
 - **FM board** has better sound, for the games that use it. "Restart" after changing it.
 - **Turbo's monitor** : a few games for the turbo have two sets of pictures, and look which monitor there is.
 - **IPL RESET** and **NMI RESET** are the two buttons on the front. The second is BASIC's "stop".
+- **Load and run the tape** starts from the one that is in. If there is none it asks for a file.
 - **Rewind it** shows how far the tape has got.
 - **Tapes load** : "Fast" is as fast as it can be. "Real" is as slow as one.
 - **Z80** : "Turbo" gives it all the time that there is.
