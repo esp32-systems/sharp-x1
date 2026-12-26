@@ -31,6 +31,8 @@
 #include "common_module.h"
 #include "ay8910_module.h"
 #include "x1_module.h"
+#include "x1_local.h"
+#include "ym2151_module.h"
 #ifdef CPU_DEBUGGER
 #include "z80_debugger.h"
 #endif
@@ -69,10 +71,11 @@ static uint8_t portC = 0;                                                       
 static bool isTogether = false;                                                     // All planes are written
 static uint8_t screenMode = 0;                                                      // The turbo's 1FD0
 static uint8_t *planes;                                                             // The bank that is used
-static int keyVector = -1;
+static bool hasFM = true;                                                           // The FM board
 
 static FDC fdc;
 static uint8_t fdcControl = 0;
+static bool isHighMonitor = true;                                                   // One that has 400 lines
 static int64_t lineStart = 0;                                                       // T-states, ever
 static uint32_t linePart = 0;
 static int lineLength = 250;
@@ -163,7 +166,7 @@ static uint8_t _ReadShape(uint16_t port) {
         if (plane != 0) return shapes[(plane - 1) * 0x800 + characters[at] * 8 + ((port >> 1) & 7)];
         const int k = characters[0x800 + at];
         if (kanji == NULL) return 0xFF;
-        if (k & 0x80) return kanji[((characters[at] | ((k & 15) << 8) | ((k & 0x10) << 8)) * 32 + ((k & 0x40) ? 16 : 0) + (port & 15)) & 0x3FFFF];
+        if (k & 0x80) return kanji[((characters[at] | ((k & 31) << 8)) * 32 + ((k & 0x40) ? 16 : 0) + (port & 15)) & 0x1FFFF];
         return font16[characters[at] * 16 + (port & 15)];
     }
     const int at = characters[_Beam(&line)];
@@ -187,13 +190,16 @@ static void _WriteShape(uint16_t port,uint8_t data) {
 //
 // *******************************************************************************************
 
-static void _SetIRQ(void) { Z80SetIRQ(keyVector >= 0); }
-void MCHKeyInterrupt(int vector) { keyVector = vector;_SetIRQ(); }
+void MCHKeyInterrupt(int vector) { INTRequest(INT_KEY,vector); }
 
-static uint8_t KEEPINRAM(_Acknowledge)(void) {
-    if (keyVector >= 0) { const uint8_t v = keyVector;keyVector = -1;_SetIRQ();return v; }
-    return 0xFF;
+static inline int64_t _DiskTime(void) { return MCHNow() / (MCH_CLOCK / 1000000); }
+bool KEEPINRAM(DSKRequest)(void) { FDCRun(&fdc,_DiskTime());return fdc.request; }
+int64_t KEEPINRAM(DSKNext)(void) {
+    const int64_t next = FDCNext(&fdc);
+    return (next > INT64_MAX / 8) ? INT64_MAX : (next + 1) * (MCH_CLOCK / 1000000);
 }
+const uint8_t *MCHKanji(void) { return kanji; }
+void KEEPINRAM(MCHTakeTime)(int cycles) { base += cycles; }
 
 static uint8_t KEEPINRAM(_ReadPortB)(void) {
     int l = lineNow;
@@ -224,11 +230,17 @@ uint8_t MCHVideo(uint16_t port) {
 }
 
 static uint8_t _ReadTurbo(uint16_t port) {
-    if (port >= 0x1FF0) return 0xFE;                                                // Its switches : bit 0 is 0 for a monitor of 400 lines
+    if (port < 0x1F90) return DMARead();
+    if (port < 0x1F94) return SIORead(port & 3);
+    if ((port & 0xFFFC) == 0x1FA0) return CTCRead(CTC_TURBO,port & 3,MCHNow());
+    if (port >= 0x1FF0) return (isHighMonitor ? 0xF0 : 0xF1) | (fdc.disk[0].isHigh ? 0x04 : 0); // Its switches : bit 0 is 0 for a monitor of 400 lines. Bits 1-3, what disks it starts from, are as the one that's in
     return 0xFF;
 }
 
 static void _WriteTurbo(uint16_t port,uint8_t data) {
+    if (port >= 0x1F80 && port < 0x1F90) DMAWrite(data);
+    if ((port & 0xFFFC) == 0x1F90) SIOWrite(port & 3,data);
+    if ((port & 0xFFFC) == 0x1FA0) CTCWrite(CTC_TURBO,port & 3,data,MCHNow());
     if ((port & 0xFFF0) == 0x1FD0) { screenMode = data;planes = graphics + ((data & 0x10) ? 3 * PLANE : 0);_SetTimes(); }
 }
 
@@ -236,9 +248,12 @@ static uint8_t KEEPINRAM(_In)(uint16_t port) {
     isTogether = false;
     if (port >= 0x2000) return MCHVideo(port);
     if (port < 0x1000) {
+        if ((port & 0xFFF8) == 0x700 && hasFM) return (port & 4) ? CTCRead(CTC_FM,port & 3,MCHNow()) : (port & 2) ? 0xFF : AUDReadFM(MCHNow());
+        if ((port & 0xFFFE) == 0xE80 && kanji != NULL) return KANRead(port & 1);
         if (port >= 0xFF8 && port < 0xFFC) return FDCRead(&fdc,port & 3,MCHNow() / (MCH_CLOCK / 1000000));
         if (port == 0xFFC) fdc.isSingle = true;
         if (port == 0xFFD) fdc.isSingle = false;
+        if (port >= 0xFFE && port < 0x1000 && isTurbo) fdc.isHigh = port == 0xFFE;
         return 0xFF;
     }
     switch((port >> 8) & 15) {
@@ -265,6 +280,10 @@ static void KEEPINRAM(_Out)(uint16_t port,uint8_t data) {
     if (port >= 0x3000) { characters[(port & 0x7FF) | (isTurbo ? port & 0x800 : 0)] = data;return; }
     if (port >= 0x2000) { attributes[port & 0x7FF] = data;return; }
     if (port < 0x1000) {
+        if ((port & 0xFFF8) == 0x700 && hasFM) {
+            if (port & 4) CTCWrite(CTC_FM,port & 3,data,MCHNow()); else if (!(port & 2)) AUDWriteFM(port & 1,data,MCHNow());
+        }
+        if ((port & 0xFFFC) == 0xE80) KANWrite(port & 3,data);
         if (port >= 0xFF8 && port < 0xFFC) FDCWrite(&fdc,port & 3,data,MCHNow() / (MCH_CLOCK / 1000000));
         if (port == 0xFFC) { FDCRun(&fdc,MCHNow() / (MCH_CLOCK / 1000000));fdc.drive = data & 3;fdc.side = (data >> 4) & 1;fdcControl = data; }
         return;
@@ -291,6 +310,9 @@ static void KEEPINRAM(_Out)(uint16_t port,uint8_t data) {
     }
 }
 
+uint8_t MCHIn(uint16_t port) { return _In(port); }
+void MCHOut(uint16_t port,uint8_t data) { _Out(port,data); }
+
 // *******************************************************************************************
 //
 //                                          The Z80
@@ -305,9 +327,9 @@ static void KEEPINRAM(_Out)(uint16_t port,uint8_t data) {
 #define Z80_OUT(p,d)        _Out(p,d)
 #define Z80_NEXTREG(r,d)    ((void)(d))                                             // (There is none.)
 #define Z80_RETN()          { }
-#define Z80_RETI()          { }
+#define Z80_RETI()          INTReturn()
 #define Z80_IM()            { }
-#define Z80_ACKNOWLEDGE()   _Acknowledge()
+#define Z80_ACKNOWLEDGE()   INTAcknowledge()
 #define Z80_TRAPS           (0)
 #define Z80_PAGES(p)        (codePage[p] - (p) * PAGE)
 #define Z80_PAGE_SHIFT      (12)
@@ -362,16 +384,35 @@ static const char *_Missing(int n) {
 bool MCHHasModel(int n) { return roms != NULL && _Missing(n)[0] == '\0'; }
 const char *MCHMissingROMs(void) { return _Missing(nextModel); }
 
+/**
+ * @brief      The four kanji ROMs, with each character's halves together. NULL if they aren't all there.
+ */
+static const uint8_t *_JoinKanji(void) {
+    static uint8_t *joined = NULL;
+    static const uint8_t order[4] = { 3,1,2,0 };                                    // 4, 2, 3, 1
+    if (joined != NULL) return joined;
+    for (int i = 0;i < 4;i++) if (roms[ROM_KANJI1 + i].data == NULL) return NULL;
+    joined = _Allocate(0x20000,false);
+    for (int n = 0;n < 0x1000 && joined != NULL;n++) {
+        for (int half = 0;half < 2;half++) memcpy(joined + n * 32 + half * 16,roms[ROM_KANJI1 + order[(n >> 11) * 2 + half]].data + (n & 0x7FF) * 16,16);
+    }
+    return joined;
+}
+
+void MCHSetMonitor(int isHigh) { isHighMonitor = isHigh; }
+int MCHGetMonitor(void) { return isHighMonitor; }
+void MCHSetFM(int on) { hasFM = on; }
+int MCHGetFM(void) { return hasFM; }
+
 void MCHPressReset(void) {
-    isIPL = true;isTogether = false;keyVector = -1;
-    portC = 0x40;screenMode = 0;planes = graphics;fdcControl = 0;
+    isIPL = true;isTogether = false;
+    portC = 0x40;screenMode = 0;fdc.isHigh = fdc.isSingle = false;planes = graphics;fdcControl = 0;
     priority = 0;palette[0] = 0xAA;palette[1] = 0xCC;palette[2] = 0xF0;
     _Map();_SetTimes();
-    AYReset();
+    AUDReset();
     FDCReset(&fdc);
     SUBReset();TAPReset();KEYReset();
-    Z80Reset();
-    _SetIRQ();
+    Z80Reset();TRBReset();
 }
 
 void MCHPressNMI(void) { Z80NMI(); }
@@ -381,7 +422,7 @@ void MCHReset(void) {
     model = nextModel;isTurbo = model == X1_TURBO;
     const ROMFILE *f = &roms[isTurbo ? ROM_IPL_TURBO : ROM_IPL];
     for (int a = 0;a < 0x8000;a += f->size) memcpy(ipl + a,f->data,f->size);
-    font8 = roms[ROM_FONT8].data;font16 = (roms[ROM_FONT16].data != NULL) ? roms[ROM_FONT16].data : nowhere;kanji = roms[ROM_KANJI].data;
+    font8 = roms[ROM_FONT8].data;kanji = _JoinKanji();font16 = (roms[ROM_FONT16].data != NULL) ? roms[ROM_FONT16].data : nowhere;
     memset(ram,0,0x10000);memset(attributes,0,0x800);memset(characters,0,0x1000);memset(shapes,0,0x1800);memset(graphics,0,6 * PLANE);
     memset(crtc,0,sizeof(crtc));memcpy(crtc,usual,sizeof(usual));
     MCHPressReset();
@@ -436,7 +477,7 @@ static void KEEPINRAM(_Text)(MCHLINE *job,int row,int l) {
         }
         if (k & 0x80) {
             const int n = (c | ((k & 0x1F) << 8)) * 32 + ((k & 0x40) ? 16 : 0) + y;
-            b = r = g = (y < 16 && kanji != NULL) ? kanji[n & 0x3FFFF] : 0;
+            b = r = g = (y < 16 && kanji != NULL) ? kanji[n & 0x1FFFF] : 0;
             if ((k & 0x20) && l == raster - 1) b = r = g = 0xFF;                    // Underlined
         } else if (a & 0x20) {
             const uint8_t *s = shapes + c * 8 + y;
@@ -483,10 +524,14 @@ static void KEEPINRAM(_RunLine)(void) {
     linePart += lineParts;
     lineLength = linePart / LINE_PART;linePart %= LINE_PART;
     while ((int)base < lineLength) {
-        const int ran = Z80Execute((lineLength - (int)base) * rate);
+        int to = lineLength;
+        const int64_t next = TRBNext() - lineStart;                                 // An interrupt, or the DMA
+        if (next < to) to = (next > (int)base) ? next : (int)base + 1;
+        const int ran = Z80Execute((to - (int)base) * rate);
         if (ran == 0) { base = lineLength;break; }                                  // (The debugger has it stopped, and it is being closed.)
         base += (rate == 1) ? ran : (ran + rate - 1) / rate;
         z80.elapsed = 0;
+        TRBUpdate(lineStart + base);
     }
     base -= lineLength;
     lineStart += lineLength;

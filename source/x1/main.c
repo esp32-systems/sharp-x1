@@ -14,6 +14,7 @@
 //          -start <file>       A disk or tape on the storage, that it starts from
 //          -load <file>        The same, but from the PC
 //          -disk0 <file>       A disk on the storage, in a drive. -disk1 to -disk3 are the others
+//          -pcdisk1 <file>     One from the PC, in drive 1. What is written to it isn't kept
 //          -tape <file>        A tape on the storage
 //          -model <name>       x1 or turbo
 //          -keypad             The cursor keys, and a gamepad, are the keypad
@@ -30,7 +31,6 @@
 
 #include "x1.h"
 #include "x1_module.h"
-#include "ay8910_module.h"
 #include "control_module.h"
 #include "network_module.h"
 #include "input.h"
@@ -47,7 +47,8 @@
 #define MOST_LOADED     (4 * 1024 * 1024)
 
 static ROMFILE roms[MCH_ROMS + 1] = {                                               // In MCHROM's order. Only the ones for the model have to be there
-    { "ipl.x1",0x1000,true },{ "ipl.x1t",0x8000,true },{ "font8.x1",0x800,true },{ "font16.x1",0x1000,true },{ "kanji.x1",0,true },{ NULL }
+    { "ipl.x1",0x1000,true },{ "ipl.x1t",0x8000,true },{ "font8.x1",0x800,true },{ "font16.x1",0x1000,true },{ "kanji1.x1",0x8000,true },
+    { "kanji2.x1",0x8000,true },{ "kanji3.x1",0x8000,true },{ "kanji4.x1",0x8000,true },{ NULL }
 };
 
 static int speed = -1;
@@ -55,7 +56,7 @@ static bool isModelAsked = false;                                               
 static FILE *samples = NULL;                                                        // -samples
 static uint32_t framesWanted = 0;
 static const char *pictureFile = NULL,*dumpFile = NULL;
-static const char *typeText = NULL,*loadFile = NULL,*startFile = NULL;
+static const char *typeText = NULL,*secondFile = NULL,*loadFile = NULL,*startFile = NULL;
 
 static void _Options(void) {
     for (int i = 0;i < COMArgumentCount();i++) {
@@ -78,6 +79,7 @@ static void _Options(void) {
         if (strcmp(option,"-dump") == 0) dumpFile = value;
         if (strcmp(option,"-type") == 0) typeText = value;
         if (strcmp(option,"-load") == 0) loadFile = value;
+        if (strcmp(option,"-pcdisk1") == 0) secondFile = value;
         if (strcmp(option,"-start") == 0) startFile = value;
         if (strncmp(option,"-disk",5) == 0 && option[5] >= '0' && option[5] < '0' + MCH_DRIVES && !DSKInsert(option[5] - '0',value)) LOG("%s can't be used as a disk",value);
         if (strcmp(option,"-tape") == 0 && !TAPInsert(value)) LOG("%s can't be used as a tape",value);
@@ -88,7 +90,7 @@ static void _Options(void) {
 /**
  * @brief      -load : a disk or tape, from the PC.
  */
-static bool _Load(void) {
+static bool _Load(const char *loadFile,int drive) {
     FILE *f = fopen(loadFile,"rb");
     uint8_t *data = (f == NULL) ? NULL : malloc(MOST_LOADED);
     const int size = (data == NULL) ? 0 : (int)fread(data,1,MOST_LOADED,f);
@@ -97,7 +99,7 @@ static bool _Load(void) {
     const char *name = strrchr(loadFile,'/');
     char where[FS_MAXFILENAMESIZE+1];
     snprintf(where,sizeof(where),"/%s",(name == NULL) ? loadFile : name + 1);
-    const bool ok = INPIsTape(where) ? TAPInsertData(where,data,size) : DSKInsertData(0,where,data,size);
+    const bool ok = INPIsTape(where) ? TAPInsertData(where,data,size) : DSKInsertData(drive,where,data,size);
     free(data);
     return ok;
 }
@@ -143,7 +145,7 @@ static void _SaveSamples(void) {
     part += (uint32_t)SNDGetSampleFrequency() * (mchFrameTime / 8);
     const int count = part / 125000;
     part %= 125000;
-    AYRender(buffer,count);
+    AUDFill(buffer,count);
     fwrite(buffer,4,count,samples);
 }
 
@@ -156,7 +158,7 @@ int MAINPROGRAM(void) {
     if (!MCHInitialise()) { LOG("Not enough memory");return 1; }
     if (!ROMLoad("x1",roms,CTLUpdate)) return 1;
     MCHSetROMs(roms);
-    AYInitialise(SNDGetSampleFrequency(),MCH_CLOCK / 2);
+    AUDInitialise(SNDGetSampleFrequency());
     INPInitialise();
     #ifdef CPU_DEBUGGER
     DBGSetIdle(CTLUpdate);
@@ -164,9 +166,10 @@ int MAINPROGRAM(void) {
     SETSetVolume(SETGetVolume());
     SETLoad();
     _Options();
-    if (samples == NULL) SNDSetSource(AYRender);
+    if (samples == NULL) SNDSetSource(AUDFill);
     if (!_CheckROMs()) return 1;
-    if (loadFile != NULL && !_Load()) return 1;
+    if (loadFile != NULL && !_Load(loadFile,0)) return 1;
+    if (secondFile != NULL && !_Load(secondFile,1)) return 1;
     if (startFile == NULL || !INPStart(startFile)) INPRestart();
     if (startFile != NULL && TAPWhere()[0] == '\0' && DSKWhere(0)[0] == '\0') LOG("%s can't be started",startFile);
     if (typeText != NULL) INPTypeWhenReady(typeText);

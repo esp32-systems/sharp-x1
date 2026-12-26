@@ -21,12 +21,13 @@ typedef struct {                                                                
     int tracks,sides,trackSize;
     bool isProtected;
     bool isSingle;                                                                  // Single density : a byte takes twice as long
+    bool isHigh;                                                                    // High density : and half
     bool isChanged[2][FDC_MOST_TRACKS];                                             // Written to, by side and track
 } FDCDISK;
 
 typedef struct {
     FDCDISK disk[FDC_DRIVES];
-    bool isSingle;                                                                  // What the machine has asked for
+    bool isSingle,isHigh;                                                           // What the machine has asked for
     bool is1770;                                                                    // Set it before FDCReset(), which leaves it
     bool is1772;                                                                    // As well as is1770 : its steps are 6, 12, 2 or 3ms
     bool is2797;                                                                    // The side is in the command. Set it as is1770

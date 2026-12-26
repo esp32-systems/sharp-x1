@@ -15,7 +15,7 @@
 #
 # *******************************************************************************************
 
-set(LIBRARY_PARTS common display usb keyboard hid sound storage roms network z80 wd1793 ay8910 x1 control)
+set(LIBRARY_PARTS common display usb keyboard hid sound storage roms network z80 wd1793 ay8910 ym2151 x1 control)
 
 set(LIBRARY_SOURCES "")
 set(LIBRARY_INCLUDES include)

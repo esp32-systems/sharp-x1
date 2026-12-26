@@ -24,7 +24,7 @@
 #define MCH_DRIVES      (4)
 
 typedef enum { X1_PLAIN,X1_TURBO,MCH_MODELS } MCHMODEL;
-typedef enum { ROM_IPL,ROM_IPL_TURBO,ROM_FONT8,ROM_FONT16,ROM_KANJI,MCH_ROMS } MCHROM;
+typedef enum { ROM_IPL,ROM_IPL_TURBO,ROM_FONT8,ROM_FONT16,ROM_KANJI1,ROM_KANJI2,ROM_KANJI3,ROM_KANJI4,MCH_ROMS } MCHROM;
 
 //
 //      A line to be drawn.
@@ -54,6 +54,10 @@ const char *MCHModelName(int model);
 bool MCHHasModel(int model);                                                        // Its ROMs are there
 void MCHSetModel(int model);                                                        // From the next reset
 int MCHGetModel(void);
+void MCHSetFM(int on);                                                              // The FM board is in
+int MCHGetFM(void);
+void MCHSetMonitor(int isHigh);                                                     // One that has 400 lines, from the next reset
+int MCHGetMonitor(void);
 void MCHReset(void);                                                                // Turn it off, and on
 void MCHPressReset(void);                                                           // The button at the back : IPL
 void MCHPressNMI(void);                                                             // and the other, at the front
@@ -85,6 +89,12 @@ bool VIDReady(void);                                                            
 void VIDFlush(void);                                                                // Wait until it has
 void VIDRedraw(void);                                                               // All of the next
 void VIDLine(const MCHLINE *l);
+//      x1_sound.c
+bool AUDInitialise(int sampleRate);
+void AUDReset(void);
+void AUDFill(int16_t *stereo,int frames);
+uint8_t AUDReadFM(int64_t now);                                                     // The YM2151's status
+void AUDWriteFM(int reg,uint8_t data,int64_t now);                                  // 0 : which register, 1 : its data
 //      x1_sub.c : the 80C49 that has the keyboard, the tape's buttons and the clock
 void SUBReset(void);
 uint8_t SUBRead(void);

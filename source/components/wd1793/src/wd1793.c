@@ -34,7 +34,7 @@
 
 #define MOTOR_TURNS     (10)                                                        // A 1770's goes on for this many
 #define NEVER           (INT64_MAX / 2)
-#define BYTE_US         (f->isSingle ? 64 : 32)
+#define BYTE_US         (f->isHigh ? 16 : f->isSingle ? 64 : 32)
 #define MS              (1000)
 #define TURNS           (5)                                                         // It looks for a sector for this many
 #define SETTLE          (15 * MS)
@@ -81,11 +81,11 @@ static FDCDISK *_Disk(FDC *f) { return (f->disk[f->drive].data == NULL) ? NULL :
 static uint8_t *_Track(FDC *f) {
     const FDCDISK *d = _Disk(f);
     const int track = f->head[f->drive];
-    if (d == NULL || track >= d->tracks || f->side >= d->sides || d->isSingle != f->isSingle) return NULL;
+    if (d == NULL || track >= d->tracks || f->side >= d->sides || d->isSingle != f->isSingle || d->isHigh != f->isHigh) return NULL;
     return d->data + (f->side * d->tracks + track) * d->trackSize;
 }
 
-static int _Turn(FDC *f) { const FDCDISK *d = _Disk(f);return (d == NULL) ? 200000 : d->trackSize * (d->isSingle ? 64 : 32); }
+static int _Turn(FDC *f) { const FDCDISK *d = _Disk(f);return (d == NULL) ? 200000 : d->trackSize * (d->isHigh ? 16 : d->isSingle ? 64 : 32); }
 
 static uint16_t _AddCRC(uint16_t crc,uint8_t d) {
     crc ^= d << 8;

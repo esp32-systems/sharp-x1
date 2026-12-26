@@ -9,7 +9,8 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      Disks are double density : 40 tracks of two sides, usually with 16 sectors of 256 bytes. The files :
+//      Disks are double density : 40 tracks of two sides, usually with 16 sectors of 256 bytes. The turbo has high density too, 77
+//      tracks with 26. The files :
 //
 //          2D      Only the sectors : each track's side 0, then its side 1
 //          D88     A header : 00 name, 1A 10 if it can't be written, 1B 00 (20 is a high density disk), 1C its size, 20 where each
@@ -30,7 +31,8 @@
 #endif
 
 #define TRACK_SIZE      (6250)                                                      // The usual, and the most
-#define MOST_TRACK      (12500)
+#define TRACK_SIZE_HIGH (10416)
+#define MOST_TRACK      (40000)                                                     // (Some protected ones have sectors over others.)
 #define MOST_SECTORS    (64)
 #define MOST_DATA       (2 * 1024 * 1024)
 #define HEADER          (0x2B0)
@@ -86,7 +88,7 @@ static uint8_t *_EndBlock(const uint8_t *from,uint8_t *p,bool isBad) {          
 
 static int _Needs(const SECTOR *s,int count) {                                      // With the smallest gaps
     int used = 32;
-    for (int i = 0;i < count;i++) used += 12 + 10 + 22 + 12 + 4 + s[i].size + 2 + 4;
+    for (int i = 0;i < count;i++) used += 12 + 10 + 22 + 12 + 4 + s[i].size + 2 + 4;                   // (66)
     return used;
 }
 
@@ -146,7 +148,7 @@ static int _Sectors(uint8_t *d,int size,int track,bool isAll) {
     const uint32_t first = _Long(d + 0x20);
     if (at == 0 || (first != 0 && first < 0x2B0 && track >= 160)) return 0;         // (An old one has less of a table.)
     uint8_t *p = d + at,*end = d + size;
-    int count = 0;
+    int count = 0,used = 32;
     for (int left = 1,n = 0;n < left && count < MOST_SECTORS;n++) {
         if (at + SECTOR_HEADER > (uint32_t)size || p + SECTOR_HEADER > end) break;
         if (n == 0) left = p[4] | (p[5] << 8);
@@ -156,6 +158,8 @@ static int _Sectors(uint8_t *d,int size,int track,bool isAll) {
         memcpy(s->id,p,4);
         s->data = p + SECTOR_HEADER;s->size = has;
         s->isDeleted = p[7] != 0;s->isBad = p[8] == 0xB0 || p[8] == 0xA0;
+        used += has + 66;
+        if (used > MOST_TRACK) break;                                               // (Bad)
         if (isAll || (!(p[6] & 0x40) && has > 0)) count++;
         p += SECTOR_HEADER + has;
     }
@@ -263,14 +267,14 @@ bool DSKInsertData(int drive,const char *name,const uint8_t *data,int size) {
     if (!isNone) {
         if (isPlain) copy = _From2D(data,size,&copySize);
         else {
-            if (size < HEADER || (data[0x1B] != 0 && data[0x1B] != 0x10 && data[0x1B] != 0x30)) return false;
+            if (size < HEADER || data[0x1B] > 0x30) return false;
             copySize = _Long(data + 0x1C);
             if (copySize < HEADER || copySize > size) copySize = size;              // (There can be another disk after it.)
             copy = _Allocate(copySize);
             if (copy != NULL) memcpy(copy,data,copySize);
         }
         if (copy == NULL) return false;
-        new.tracks = 42;new.sides = 2;new.trackSize = TRACK_SIZE;
+        new.tracks = 42;new.sides = 2;new.isHigh = copy[0x1B] == 0x20;new.trackSize = new.isHigh ? TRACK_SIZE_HIGH : TRACK_SIZE;
         new.isProtected = copy[0x1A] != 0;
         for (int t = 0;t < 164;t++) {
             const int count = _Sectors(copy,copySize,t,false);

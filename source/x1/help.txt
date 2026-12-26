@@ -2,6 +2,7 @@ Options :
   -start <path>    a disk (.d88 .2d) or tape (.tap .wav) on the storage, that it starts from
   -load <file>     the same, from the PC. What is written to it isn't kept
   -disk0 <path>    a disk on the storage, in a drive. -disk1 to -disk3 are the others
+  -pcdisk1 <file>  one from the PC, in drive 1. What is written to it isn't kept either
   -tape <path>     a tape on the storage
   -model <name>    x1 or turbo
   -keypad          the cursor keys, and a gamepad, are the keypad too, as many games want

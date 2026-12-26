@@ -50,6 +50,7 @@ static int subStep;                                                             
 static uint32_t clockRate,sampleRate;
 static uint32_t clockLeft;                                                          // Chip clocks not yet run
 static uint32_t sampleClock;                                                        // Steps x sample rate x 8, towards clockRate
+static uint32_t made;                                                               // Samples, ever
 static int32_t sampleTotal;                                                         // Output summed over this sample's steps
 static int sampleSteps;
 
@@ -181,7 +182,7 @@ void AYRun(uint32_t clocks) {
             int v = sampleTotal / sampleSteps;
             int s = (v * OUTPUT_SCALE) / MAX_LEVEL;
             int next = (writeIndex + 1) % BUFFER_FRAMES;
-            if (next != readIndex) { buffer[writeIndex] = (int16_t)s;writeIndex = next; }
+            if (next != readIndex) { buffer[writeIndex] = (int16_t)s;writeIndex = next;made++; }
             sampleTotal = 0;sampleSteps = 0;
         }
     }
@@ -200,6 +201,8 @@ void AYRender(int16_t *stereo,int frames) {
         stereo[i * 2] = stereo[i * 2 + 1] = lastSample;
     }
 }
+
+uint32_t AYMade(void) { return __atomic_load_n(&made,__ATOMIC_ACQUIRE); }
 
 void AYClearSound(void) {
     readIndex = writeIndex;

@@ -23,4 +23,5 @@ uint8_t AYRead(void);                                                           
 uint8_t AYGetRegister(int reg);
 void AYRun(uint32_t chipClocks);                                                    // The chip runs on : samples are made.
 void AYRender(int16_t *stereo,int frames);                                          // The sound source (sound_module.h).
+uint32_t AYMade(void);                                                              // Samples, ever
 void AYClearSound(void);                                                            // Drop the samples not yet played.
