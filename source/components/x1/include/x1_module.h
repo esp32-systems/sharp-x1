@@ -150,3 +150,5 @@ uint8_t KEYShifts(void);                                                        
 uint8_t KEYCode(void);
 uint8_t KEYGame(int n);                                                             // and its three for games
 void KEYReset(void);
+bool KEYGetKana(void);                                                              // KANA is locked
+void KEYSetKana(bool on);

@@ -27,7 +27,8 @@
 #include "esp_heap_caps.h"
 #endif
 
-#define MOST            (4 * 1024 * 1024)                                           // The biggest file
+#define MOST            (4 * 1024 * 1024)                                           // What there is for one, if it is smaller
+#define BIGGEST         (8 * 1024 * 1024)                                           // and the biggest file
 #define NEW_HEADER      (0x28)
 #define QUIET_FRAMES    (50)                                                        // After it is written, before it is saved
 #define WIND            (30)                                                        // How much faster on and back are
@@ -202,27 +203,21 @@ static int64_t _Put(int64_t to,bool level,int64_t count) {
  * @brief      One that was copied from a real tape has clicks, and waves of all lengths about the 125 and 250us that they should be, where
  *             the computer looks 135us after each rises. So make them right, at the usual rate. It gets shorter, so it can be done in its place.
  *
- *             A bit is two that are the same, high and low. Which is first depends on what copied it : it is whichever makes the most the same.
- *             Both together say what the bit is, which is surer than one.
+ *             A bit is a high part, and a low one that should be as long. Copies have the low ones too long, or uneven, so only the high one
+ *             says what the bit is. That is what the computer goes by as well.
  */
 static void _MakeRight(void) {
-    const int click = (int)((int64_t)rate * CLICK_US / 1000000),middle = (int)((int64_t)rate * MIDDLE_US / 1000000),most = middle * 5 / 2;
-    int64_t to = 0,last = 0,different[2] = { 0,0 };
-    for (int64_t i = 0;i < bits && i < (int64_t)rate * 100;) {                      // Of a pair that starts low, and high
-        const int64_t n = _Length(i,click);
-        if (n < most && last < most && last > 0) different[_Bit(i) ? 0 : 1] += llabs(n - last);
-        last = n;i += n;
-    }
-    const bool first = different[1] < different[0];
+    const int click = (int)((int64_t)rate * CLICK_US / 1000000),most = (int)((int64_t)rate * MIDDLE_US * 5 / 2 / 1000000);
+    int64_t to = 0;
     for (int64_t i = 0;i < bits;) {
         const bool level = _Bit(i);
         const int64_t n = _Length(i,click),next = (i + n < bits) ? _Length(i + n,click) : 0;
-        if (level == first && n < most && next > 0 && next < most) {
-            const int each = (n + next < middle * 2) ? 1 : 2;
-            to = _Put(_Put(to,level,each),!level,each);
+        const int each = (n * 1000000 > (int64_t)rate * MIDDLE_US) ? 2 : 1;
+        if (level && n < most && next > 0 && next < most) {
+            to = _Put(_Put(to,true,each),false,each);
             i += n + next;
         } else {
-            to = _Put(to,level,(n < middle) ? 1 : (n < most) ? 2 : n * USUAL_RATE / rate);
+            to = _Put(to,level,(n < most) ? each : n * USUAL_RATE / rate);
             i += n;
         }
     }
@@ -254,11 +249,12 @@ static bool _Use(const char *name,uint8_t *data,int size,int most) {
 }
 
 bool TAPInsertData(const char *name,const uint8_t *data,int size) {
-    if (size > MOST) return false;
-    uint8_t *copy = _Allocate(MOST);
+    if (size > BIGGEST) return false;
+    const int most = (size > MOST) ? BIGGEST : MOST;
+    uint8_t *copy = _Allocate(most);
     if (copy == NULL) return false;
     memcpy(copy,data,size);
-    if (_Use(name,copy,size,MOST)) return true;
+    if (_Use(name,copy,size,most)) return true;
     free(copy);
     return false;
 }
@@ -297,11 +293,12 @@ bool TAPInsert(const char *name) {
     snprintf(path,sizeof(path),"%s",name);
     const int32_t h = FSOpenMode(path,FSMODE_READ);
     if (h < 0) return false;
-    uint8_t *data = _Allocate(MOST);
-    int32_t size = (data == NULL) ? -1 : FSRead(h,data,MOST);
-    if (size > 64 && memcmp(data,"RIFF",4) == 0) { memset(data,0,MOST);size = _ReadWAV(h,data); }
+    const int most = (FSSize(h) > MOST) ? BIGGEST : MOST;                           // (A .wav is made smaller as it is read.)
+    uint8_t *data = _Allocate(most);
+    int32_t size = (data == NULL) ? -1 : FSRead(h,data,most);
+    if (size > 64 && memcmp(data,"RIFF",4) == 0) { memset(data,0,most);size = _ReadWAV(h,data); }
     FSClose(h);
-    const bool ok = data != NULL && size >= 0 && _Use(path,data,size,MOST);
+    const bool ok = data != NULL && size >= 0 && _Use(path,data,size,most);
     if (!ok) { free(data);return false; }
     isOnStorage = true;
     return true;

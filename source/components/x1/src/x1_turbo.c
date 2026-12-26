@@ -275,12 +275,14 @@ static void KEEPINRAM(_RunDMA)(void) {
 
 //
 //      0E80 and 0E81 are an address, 16 for each character : 0100 is JIS 2120, 60 characters to a row, and 4000 is 3020. A 1 to 0E82, after a 0,
-//      takes it. Then 0E80 is its left half and 0E81 its right, which goes on to the next line.
+//      takes it, if there is a new one : Gaiflame does that before each line. Then 0E80 is its left half and 0E81 its right, which goes on
+//      to the next line.
 //
 //      In the ROMs each row is in three parts, with parts of others between them.
 //
 static uint16_t kanjiLatch = 0,kanjiAddress = 0;
 static uint8_t kanjiControl = 0;
+static bool isNewKanji = false;
 
 static uint8_t _ReadKanji(int isRight) {
     const uint8_t *rom = MCHKanji();
@@ -302,7 +304,11 @@ uint8_t KANRead(int reg) {
 void KANWrite(int reg,uint8_t data) {
     if (reg == 0) kanjiLatch = (kanjiLatch & 0xFF00) | data;
     if (reg == 1) kanjiLatch = (kanjiLatch & 0xFF) | (data << 8);
-    if (reg == 2) { if (!(kanjiControl & 1) && (data & 1)) kanjiAddress = kanjiLatch; kanjiControl = data; }
+    if (reg < 2) isNewKanji = true;
+    if (reg == 2) {
+        if (!(kanjiControl & 1) && (data & 1) && isNewKanji) { kanjiAddress = kanjiLatch;isNewKanji = false; }
+        kanjiControl = data;
+    }
 }
 
 //

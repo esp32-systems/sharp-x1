@@ -473,6 +473,12 @@ void MCHAdjustTurbo(int taken,int most) {
 
 static const uint8_t twice[16] = { 0x00,0x03,0x0C,0x0F,0x30,0x33,0x3C,0x3F,0xC0,0xC3,0xCC,0xCF,0xF0,0xF3,0xFC,0xFF };
 
+//
+//      The turbo can show each line twice. An X1's program doesn't know of that, and the IPL leaves it on with a 400 line monitor. Then
+//      its characters of 8 lines would have only their top halves, so with 8 it isn't done.
+//
+static inline bool _IsDoubled(void) { return isTurbo && (screenMode & 2) && raster > 8; }
+
 /**
  * @brief      The three planes of the characters.
  *
@@ -483,7 +489,7 @@ static const uint8_t twice[16] = { 0x00,0x03,0x0C,0x0F,0x30,0x33,0x3C,0x3F,0xC0,
 static void KEEPINRAM(_Text)(MCHLINE *job,int row,int l) {
     const int from = start + row * columns,shown = job->columns;
     const bool isTall = (attributes[from & 0x7FF] & 0x40) != 0;                     // Only if the first of the row is
-    const bool isHigh = (screenMode & 3) == 3,is16 = isTurbo && (screenMode & 4);
+    const bool isHigh = (screenMode & 1) && _IsDoubled(),is16 = isTurbo && (screenMode & 4);
     if (isHigh) l >>= 1;                                                            // (Each line is shown twice.)
     int has = 0;
     for (int x = 0;x < shown;x++) {
@@ -526,7 +532,7 @@ static void KEEPINRAM(_Text)(MCHLINE *job,int row,int l) {
 static bool KEEPINRAM(_IsNew)(int line,int row,int l) {
     const uint32_t when = lineDrawn[line];
     if (settingsWritten >= when || ((lineHas[line] & HAS_SHAPES) && shapesWritten >= when) || ((lineHas[line] & HAS_FLASHING) && flashed >= when)) return true;
-    const int from = start + row * columns,bank = (((isTurbo && (screenMode & 2)) ? l >> 1 : l) & 7) * 0x800;
+    const int from = start + row * columns,bank = ((_IsDoubled() ? l >> 1 : l) & 7) * 0x800;
     for (int at = from & ~((1 << PART) - 1);at < from + columns;at += 1 << PART) {
         const int a = at & 0x7FF;
         if (textWritten[a >> PART] >= when || graphicsWritten[(bank + a) >> PART] >= when) return true;
@@ -550,7 +556,7 @@ static void KEEPINRAM(_Draw)(bool all,bool isChanged) {
     if (job.columns < MCH_COLUMNS) { memset(job.text,0,sizeof(job.text));memset(job.graphics,0,sizeof(job.graphics)); }
     _Text(&job,row,l);
     const uint8_t *shown = graphics + ((isTurbo && (screenMode & 8)) ? 3 * PLANE : 0);
-    const int bank = ((isTurbo && (screenMode & 2)) ? l >> 1 : l) & 7;
+    const int bank = (_IsDoubled() ? l >> 1 : l) & 7;
     int from = (start + row * columns) & 0x7FF;
     int first = 0x800 - from;                                                       // Before it goes round
     if (first > job.columns) first = job.columns;

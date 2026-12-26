@@ -33,3 +33,7 @@ At full speed. BASIC saved and loaded a program on a disk, and saved one on a ta
 | Thexder, Ys (turbo) | 11% | All |
 | Dragon Buster (turbo) | 26% | 9 of 10 |
 | Sorcerian's opening (turbo, 400 lines, FM) | 60% | Half |
+
+## Version 1.1
+
+On the PC, 26th December 2026. The blocks of 25 tapes that were copied from real ones were decoded, and their sums checked : 115 blocks are right by the first half of each wave, and 82 were by the rule that version 1.0 had. Plazma Line, World Golf, Lizard, Yakyuu-kyou and Zeta Gundam load. Gaiflame, with disk B in drive 1, shows its story on the X1 and the turbo. **Gruppe's disk says "Program load error" in MAME too**, on both computers.

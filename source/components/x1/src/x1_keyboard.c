@@ -219,4 +219,6 @@ void KEYUpdate(void) {
 
 uint8_t KEYShifts(void) { return shifts; }
 uint8_t KEYCode(void) { return code; }
-void KEYReset(void) { isTold = true;typeAt = -1; }
+void KEYReset(void) { isTold = true;typeAt = -1;isCaps = true;isKana = false; }
+bool KEYGetKana(void) { return isKana; }
+void KEYSetKana(bool on) { isKana = on; }

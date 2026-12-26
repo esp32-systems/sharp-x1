@@ -54,7 +54,7 @@ Letters, numbers and signs give what is on your own keyboard. These are differen
 | PC | X1 | PC | X1 |
 | --- | --- | --- | --- |
 | End | BREAK | Left Alt | GRAPH |
-| Home | HOME, or CLR with Shift | Right Alt | KANA, on and off |
+| Home | HOME, or CLR with Shift | Right Alt | KANA, on and off. The menu shows it |
 | Insert | INS | Page Up, Page Down | ROLL UP, ROLL DOWN |
 
 **A gamepad** is the first joystick, and so are the cursor keys. With "Keypad" they are also 8 4 6 2, with Space and Z as the buttons. A second gamepad is the second joystick.

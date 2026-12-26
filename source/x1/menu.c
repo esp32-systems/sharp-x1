@@ -136,6 +136,8 @@ static void _FM(char *buffer,int size) { snprintf(buffer,size,"%s",MCHGetFM() ? 
 static void _ChangeFM(int direction) { MCHSetFM(!MCHGetFM());_Say("Restart it now"); }
 
 static void _Monitor(char *buffer,int size) { snprintf(buffer,size,"%s lines",MCHGetMonitor() ? "400" : "200"); }
+static void _Kana(char *buffer,int size) { snprintf(buffer,size,"%s",KEYGetKana() ? "On : letters are Japanese" : "Off"); }
+static void _ChangeKana(int direction) { KEYSetKana(!KEYGetKana()); }
 static void _ChangeMonitor(int direction) { MCHSetMonitor(!MCHGetMonitor());_Say("Restart it now"); }
 
 static void _Cursors(char *buffer,int size) { snprintf(buffer,size,"%s",KEYGetCursors() ? "Keypad" : "Cursor keys"); }
@@ -184,6 +186,7 @@ static const ITEM items[] = {
     { NULL,NULL,NULL,NULL },
     { "Z80",_Turbo,_ChangeTurbo,NULL },
     { "Speed",_Speed,_ChangeSpeed,NULL },
+    { "KANA",_Kana,_ChangeKana,NULL },
     { "Cursors, gamepad",_Cursors,_ChangeCursors,NULL },
     { "Volume",_Volume,_ChangeVolume,NULL },
     { NULL,NULL,NULL,NULL },
