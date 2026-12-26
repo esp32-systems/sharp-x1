@@ -12,8 +12,8 @@
 //      The Z80's own parts are in a chain : one has to wait while one before it is being dealt with, until RETI. The keyboard's is
 //      the last, and isn't told of RETI.
 //
-//      A Z80 CTC is four counters, each of 1 to 256. A timer counts the Z80's clock divided by 16 or 256. A counter counts 2MHz, but
-//      the last counts how often the first has got to zero. There is one in the turbo, and one on the FM board.
+//      A Z80 CTC is four counters, each of 1 to 256. A timer counts the Z80's clock divided by 16 or 256. The last
+//      can count how often the first has got to zero, and the turbo's middle two can count 2MHz. There is one in the turbo, and one on the FM board.
 //
 //      The Z80 DMA moves bytes between memory and ports. It has the Z80's time while it does, and waits while the disk isn't ready.
 //
@@ -64,7 +64,7 @@ typedef struct {
     uint8_t control;
     bool isRunning,constantNext;
     int constant;                                                                   // 1 to 256
-    int unit;                                                                       // T-states for each that is counted
+    int unit;                                                                       // T-states for each that is counted. 0 : there are none
     int64_t next;                                                                   // When it is zero
 } CHANNEL;
 
@@ -73,11 +73,12 @@ static struct { CHANNEL channel[CHANNELS];uint8_t vector; } ctcs[CTCS];
 static int _Unit(int n,int c) {
     const CHANNEL *p = &ctcs[n].channel[c],*first = &ctcs[n].channel[0];
     if (!(p->control & 0x40)) return (p->control & 0x20) ? 256 : 16;
-    return (c == 3) ? first->unit * first->constant : 2;                            // (2MHz)
+    if (c == 3) return (first->isRunning && first->unit != 0) ? first->unit * first->constant : 0;
+    return (n == CTC_TURBO && c != 0) ? 2 : 0;                                      // 2MHz, or nothing
 }
 
 static int KEEPINRAM(_Left)(const CHANNEL *p,int64_t now) {
-    if (!p->isRunning) return p->constant;
+    if (!p->isRunning || p->unit == 0) return p->constant;
     const int64_t left = (p->next - now + p->unit - 1) / p->unit;
     return (left < 1) ? 1 : left;
 }
@@ -85,6 +86,16 @@ static int KEEPINRAM(_Left)(const CHANNEL *p,int64_t now) {
 uint8_t KEEPINRAM(CTCRead)(int n,int c,int64_t now) {
     TRBRun(now);
     return _Left(&ctcs[n].channel[c],now);
+}
+
+/**
+ * @brief      The first has started, so the last, if it counts that, does.
+ */
+static void _Again(int n,int64_t now) {
+    CHANNEL *p = &ctcs[n].channel[3];
+    if (!(p->control & 0x40)) return;
+    p->unit = _Unit(n,3);
+    p->next = (p->unit == 0) ? NEVER : now + (int64_t)p->constant * p->unit;
 }
 
 void CTCWrite(int n,int c,uint8_t data,int64_t now) {
@@ -95,7 +106,8 @@ void CTCWrite(int n,int c,uint8_t data,int64_t now) {
         p->constantNext = false;p->constant = (data == 0) ? 256 : data;
         if (p->isRunning) return;                                                   // From when it is next zero
         p->isRunning = true;p->unit = _Unit(n,c);
-        p->next = now + (int64_t)p->constant * p->unit;
+        p->next = (p->unit == 0) ? NEVER : now + (int64_t)p->constant * p->unit;
+        if (c == 0 && ctcs[n].channel[3].isRunning) _Again(n,now);
         return;
     }
     if (!(data & 1)) { if (c == 0) ctcs[n].vector = data & 0xF8; return; }
@@ -103,7 +115,7 @@ void CTCWrite(int n,int c,uint8_t data,int64_t now) {
     p->control = data;p->constantNext = (data & 4) != 0;
     if (data & 2) p->isRunning = false;
     p->unit = _Unit(n,c);
-    if (p->isRunning) p->next = now + (int64_t)left * p->unit;
+    if (p->isRunning) p->next = (p->unit == 0) ? NEVER : now + (int64_t)left * p->unit;
     if (!(data & 0x80)) _Forget(INT_CTC + n * CHANNELS + c);
 }
 
@@ -127,7 +139,8 @@ typedef struct { bool isPort;int step;uint16_t start,address; } SIDE;           
 
 static struct {
     SIDE side[2];                                                                   // A and B
-    uint16_t length,count;                                                          // One less than how many ; how many are done
+    uint16_t length;                                                                // One less than how many. 0 is 64K,
+    uint32_t count;                                                                 // and how many are done
     uint8_t mode,matchByte,mask,control,vector;
     bool isAToB,isReadyHigh,isAuto,isEnabled,isForced,isInterrupting,isAtEnd,isMatched;
     uint8_t *follow[6];                                                             // Where what is written next goes
@@ -245,7 +258,7 @@ static void KEEPINRAM(_RunDMA)(void) {
             dma.isMatched = true;
             if (dma.isInterrupting && (dma.control & 1)) INTRequest(INT_DMA,(dma.control & 0x20) ? (dma.vector & 0xF9) | 2 : dma.vector);
         }
-        if (dma.count++ == dma.length) {
+        if (dma.count++ == ((dma.length == 0) ? 0x10000 : dma.length)) {
             dma.isAtEnd = true;
             if (dma.isInterrupting && (dma.control & 2)) INTRequest(INT_DMA,(dma.control & 0x20) ? (dma.vector & 0xF9) | 4 : dma.vector);
             if (dma.isAuto) { _Load();continue; }

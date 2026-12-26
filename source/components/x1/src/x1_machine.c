@@ -67,7 +67,7 @@ static uint32_t lineParts = 250 * LINE_PART;
 int mchFrameTime = 16000;
 
 static uint8_t palette[3],priority = 0;                                             // Blue, red, green
-static uint8_t portC = 0;                                                           // The 8255's
+static uint8_t portA = 0,portC = 0;                                                           // The 8255's
 static bool isTogether = false;                                                     // All planes are written
 static uint8_t screenMode = 0;                                                      // The turbo's 1FD0
 static uint8_t *planes;                                                             // The bank that is used
@@ -261,7 +261,7 @@ static uint8_t KEEPINRAM(_In)(uint16_t port) {
                     return _ReadShape(port);
         case 8:     return (port & 1) && crtcSelected >= 12 && crtcSelected < 18 ? crtc[crtcSelected] : 0xFF;
         case 9:     return SUBRead();
-        case 10:    return ((port & 3) == 1) ? _ReadPortB() : ((port & 3) == 2) ? portC : 0xFF;
+        case 10:    return ((port & 3) == 1) ? _ReadPortB() : ((port & 3) == 2) ? portC : ((port & 3) == 0) ? portA : 0xFF; // (A is what was written.)
         case 11:    { const int r = AYSelected();return (r >= 14) ? KEYJoystick(r - 14) : AYRead(); }
         case 15:    return isTurbo ? _ReadTurbo(port) : 0xFF;
     }
@@ -298,7 +298,9 @@ static void KEEPINRAM(_Out)(uint16_t port,uint8_t data) {
                     break;
         case 9:     SUBWrite(data);break;
         case 10:
+            if ((port & 3) == 0) portA = data;
             if ((port & 3) == 2) _WritePortC(data);
+            if ((port & 3) == 3 && (data & 0x80)) { portA = 0;_WritePortC(0); }      // Its mode : all are 0.
             if ((port & 3) == 3 && !(data & 0x80)) _WritePortC((data & 1) ? portC | (1 << ((data >> 1) & 7)) : portC & ~(1 << ((data >> 1) & 7)));
             break;
         case 11:    AYWrite(data);break;
@@ -406,7 +408,7 @@ int MCHGetFM(void) { return hasFM; }
 
 void MCHPressReset(void) {
     isIPL = true;isTogether = false;
-    portC = 0x40;screenMode = 0;fdc.isHigh = fdc.isSingle = false;planes = graphics;fdcControl = 0;
+    portA = 0;portC = 0x40;screenMode = 0;fdc.isHigh = fdc.isSingle = false;planes = graphics;fdcControl = 0;
     priority = 0;palette[0] = 0xAA;palette[1] = 0xCC;palette[2] = 0xF0;
     _Map();_SetTimes();
     AUDReset();
