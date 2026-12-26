@@ -14,6 +14,6 @@ The Sharp X1 and X1 turbo, for the Olimex ESP32-P4-PC, Linux and Windows, by `/a
 - [x] Games.
 - [x] On the board, at full speed.
 - [x] The documents.
-- [ ] Its repository, and version 1.0.
+- [x] Its repository, and version 1.0. Its own files were tried on Linux, Windows (Wine) and the board.
 
 `../todo.md` has what could come after.
