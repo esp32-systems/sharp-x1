@@ -32,6 +32,10 @@
 #define QUIET_FRAMES    (50)                                                        // After it is written, before it is saved
 #define WIND            (30)                                                        // How much faster on and back are
 #define GAP_SECONDS     (1)                                                         // Silence that is between two programs, at least
+#define CLICK_US        (50)                                                        // A real one is 125 at least
+#define MIDDLE_US       (187)                                                       // Between a short one and a long one
+#define COPIED_RATE     (16000)                                                     // Samples a second : it is a copy of a real tape
+#define USUAL_RATE      (8000)
 #define WAV_BLOCK       (16384)
 
 typedef enum { CMD_EJECT,CMD_STOP,CMD_PLAY,CMD_ON,CMD_BACK,CMD_NEXT,CMD_LAST,CMD_RECORD = 10 } CMD;
@@ -143,6 +147,63 @@ int TAPGetFast(void) { return isFast; }
 static void _Remove(void) { TAPSave();free(tape);tape = NULL;bits = at = 0;where[0] = '\0';isOnStorage = isChanged = false;TAPReset(); }
 
 /**
+ * @brief      How long it is at one level from here, without clicks.
+ */
+static int64_t _Length(int64_t from,int click) {
+    const bool level = _Bit(from);
+    int64_t i = from + 1;
+    while (i < bits) {
+        if ((i & 7) == 0 && i + 8 <= bits && tape[header + (i >> 3)] == (level ? 0xFF : 0x00)) { i += 8;continue; }
+        if (_Bit(i) == level) { i++;continue; }
+        int64_t end = i;                                                            // For how long is it the other ?
+        while (end < bits && end - i <= click && _Bit(end) != level) end++;
+        if (end - i > click || end == bits) break;
+        i = end;
+    }
+    return i - from;
+}
+
+static int64_t _Put(int64_t to,bool level,int64_t count) {
+    for (;count > 0;count--,to++) {
+        uint8_t *p = &tape[header + (to >> 3)];
+        const uint8_t bit = 0x80 >> (to & 7);
+        *p = level ? *p | bit : *p & ~bit;
+    }
+    return to;
+}
+
+/**
+ * @brief      One that was copied from a real tape has clicks, and waves of all lengths about the 125 and 250us that they should be, where
+ *             the computer looks 135us after each rises. So make them right, at the usual rate. It gets shorter, so it can be done in its place.
+ *
+ *             A bit is two that are the same, high and low. Which is first depends on what copied it : it is whichever makes the most the same.
+ *             Both together say what the bit is, which is surer than one.
+ */
+static void _MakeRight(void) {
+    const int click = (int)((int64_t)rate * CLICK_US / 1000000),middle = (int)((int64_t)rate * MIDDLE_US / 1000000),most = middle * 5 / 2;
+    int64_t to = 0,last = 0,different[2] = { 0,0 };
+    for (int64_t i = 0;i < bits && i < (int64_t)rate * 100;) {                      // Of a pair that starts low, and high
+        const int64_t n = _Length(i,click);
+        if (n < most && last < most && last > 0) different[_Bit(i) ? 0 : 1] += llabs(n - last);
+        last = n;i += n;
+    }
+    const bool first = different[1] < different[0];
+    for (int64_t i = 0;i < bits;) {
+        const bool level = _Bit(i);
+        const int64_t n = _Length(i,click),next = (i + n < bits) ? _Length(i + n,click) : 0;
+        if (level == first && n < most && next > 0 && next < most) {
+            const int each = (n + next < middle * 2) ? 1 : 2;
+            to = _Put(_Put(to,level,each),!level,each);
+            i += n + next;
+        } else {
+            to = _Put(to,level,(n < middle) ? 1 : (n < most) ? 2 : n * USUAL_RATE / rate);
+            i += n;
+        }
+    }
+    bits = to;rate = USUAL_RATE;isProtected = true;                                 // (The file isn't this.)
+}
+
+/**
  * @brief      A file that has been read is the tape now.
  */
 static bool _Use(const char *name,uint8_t *data,int size,int most) {
@@ -156,6 +217,7 @@ static bool _Use(const char *name,uint8_t *data,int size,int most) {
     bits = (int64_t)(size - header) * 8;
     if (isNew && _Long(data + 0x20) != 0 && _Long(data + 0x20) < bits) bits = _Long(data + 0x20);
     isProtected = isNew && data[0x1A] != 0;
+    if (rate >= COPIED_RATE) _MakeRight();
     snprintf(where,sizeof(where),"%s",name);
     TAPReset();TAPRewind();
     return true;
