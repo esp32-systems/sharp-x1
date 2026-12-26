@@ -2,7 +2,7 @@
 // *******************************************************************************************
 //
 //      Name :      menu.c
-//      Purpose :   The menu : resetting, programs, cards, cartridges, and the settings.
+//      Purpose :   The menu : resetting, disks and tapes, and the settings.
 //      Date :      26th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
@@ -132,6 +132,12 @@ static void _ChangeVolume(int direction) { SETSetVolume((SETGetVolume() / 10 * 1
 static void _Turbo(char *buffer,int size) { snprintf(buffer,size,"%s",MCHGetTurbo() ? "Turbo" : "Real"); }
 static void _ChangeTurbo(int direction) { MCHSetTurbo(!MCHGetTurbo()); }
 
+static void _FM(char *buffer,int size) { snprintf(buffer,size,"%s",MCHGetFM() ? "Yes" : "No"); }
+static void _ChangeFM(int direction) { MCHSetFM(!MCHGetFM());_Say("Restart it now"); }
+
+static void _Monitor(char *buffer,int size) { snprintf(buffer,size,"%s lines",MCHGetMonitor() ? "400" : "200"); }
+static void _ChangeMonitor(int direction) { MCHSetMonitor(!MCHGetMonitor());_Say("Restart it now"); }
+
 static void _Cursors(char *buffer,int size) { snprintf(buffer,size,"%s",KEYGetCursors() ? "Keypad" : "Cursor keys"); }
 static void _ChangeCursors(int direction) { KEYSetCursors(!KEYGetCursors()); }
 
@@ -160,6 +166,8 @@ static const ITEM items[] = {
     { "NMI RESET button",NULL,NULL,_PressNMI },
     { NULL,NULL,NULL,NULL },
     { "Computer",_Model,_ChangeModel,NULL },
+    { "FM board",_FM,_ChangeFM,NULL },
+    { "Turbo's monitor",_Monitor,_ChangeMonitor,NULL },
     { NULL,NULL,NULL,NULL },
     { "Disk 0",_Disk0,NULL,_BrowseDisk0 },
     { "Disk 1",_Disk1,NULL,_BrowseDisk1 },

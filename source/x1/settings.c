@@ -42,6 +42,12 @@ void SETSetVolume(int percent) { volume = percent;SNDSetVolume(percent); }
 static int _GetTurbo(void) { return MCHGetTurbo(); }
 static void _SetTurbo(int n) { MCHSetTurbo(n != 0); }
 
+static int _GetFM(void) { return MCHGetFM(); }
+static void _SetFM(int n) { MCHSetFM(n != 0); }
+
+static int _GetMonitor(void) { return MCHGetMonitor(); }
+static void _SetMonitor(int n) { MCHSetMonitor(n != 0); }
+
 static const struct {
     const char *name;
     int low,high;                                                                   // What it can be
@@ -50,6 +56,8 @@ static const struct {
 } settings[] = {
     { "model",0,MCH_MODELS - 1,MCHGetModel,MCHSetModel },                           // In x1_module.h's order
     { "turbo",0,1,_GetTurbo,_SetTurbo },
+    { "fm",0,1,_GetFM,_SetFM },
+    { "monitor400",0,1,_GetMonitor,_SetMonitor },
     { "fasttape",0,1,TAPGetFast,TAPSetFast },
     { "keypad",0,1,KEYGetCursors,KEYSetCursors },
     { "volume",0,100,SETGetVolume,SETSetVolume }

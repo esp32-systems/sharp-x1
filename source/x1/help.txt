@@ -5,6 +5,8 @@ Options :
   -pcdisk1 <file>  one from the PC, in drive 1. What is written to it isn't kept either
   -tape <path>     a tape on the storage
   -model <name>    x1 or turbo
+  -nofm            without the FM board
+  -200             the turbo has an ordinary monitor, not one for 400 lines
   -keypad          the cursor keys, and a gamepad, are the keypad too, as many games want
   -slow            tapes take as long as real ones
   -turbo           the Z80 as fast as it will go

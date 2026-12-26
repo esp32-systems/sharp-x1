@@ -114,7 +114,8 @@ void YMInitialise(void) {
         logSine[i] = (uint16_t)lround(-log2(s) * 256) | ((i & 512) ? 0x8000 : 0);
     }
     for (int i = 0;i < 256;i++) power[i] = (uint16_t)lround(pow(2,(255 - i) / 256.0) * 1024) << 2;
-    const double a = 440.0 * YM_CLOCKS_A_SAMPLE * (1 << 20) / YM_CLOCK / 4;         // A in octave 2 : 8 semitones up it
+    const double a = 440.0 * YM_CLOCKS_A_SAMPLE * (1 << 20) / 3579545 / 4;          // A in octave 2 : 8 semitones up it. (With the usual
+                                                                                    // clock. The steps are the same with any)
     for (int i = 0;i < 768;i++) notes[i] = (uint16_t)lround(a * pow(2,(i - 8 * 64) / 768.0));
     YMReset();
 }

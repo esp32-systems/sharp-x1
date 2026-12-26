@@ -31,6 +31,7 @@
 #define NEW_HEADER      (0x28)
 #define QUIET_FRAMES    (50)                                                        // After it is written, before it is saved
 #define WIND            (30)                                                        // How much faster on and back are
+#define LONGEST_WAVE    (500)                                                       // As parts of a second
 #define GAP_SECONDS     (1)                                                         // Silence that is between two programs, at least
 #define CLICK_US        (50)                                                        // A real one is 125 at least
 #define MIDDLE_US       (187)                                                       // Between a short one and a long one
@@ -70,22 +71,33 @@ static void _Stop(void) { if (command != CMD_STOP) { command = CMD_STOP;hasStopp
 /**
  * @brief      Move the tape to where it is now, and write what has been sent.
  */
+/**
+ * @brief      Record so many samples of what the computer is sending.
+ */
+static void KEEPINRAM(_Record)(int64_t count) {
+    const int64_t most = (int64_t)(space - header) * 8;
+    for (;count > 0 && at < most;count--,at++) {
+        uint8_t *p = &tape[header + (at >> 3)];
+        const uint8_t bit = 0x80 >> (at & 7);
+        *p = output ? *p | bit : *p & ~bit;
+    }
+    if (at > bits) bits = at;
+    isChanged = true;quiet = 0;
+    if (at >= most) _Stop();
+}
+
 static void KEEPINRAM(_Run)(int64_t now) {
     if (tape == NULL || command == CMD_STOP || command == CMD_EJECT) return;
     int64_t moved = (now - startedClock) * rate / MCH_CLOCK;
-    if (command == CMD_PLAY || command == CMD_RECORD) {
-        const int64_t to = startedAt + moved,most = (int64_t)(space - header) * 8;
-        if (command == CMD_RECORD) {
-            for (;at < to && at < most;at++) {
-                uint8_t *p = &tape[header + (at >> 3)];
-                const uint8_t bit = 0x80 >> (at & 7);
-                *p = output ? *p | bit : *p & ~bit;
-            }
-            if (at > bits) bits = at;
-            isChanged = true;quiet = 0;
-        }
-        at = to;
-        if (at >= ((command == CMD_RECORD) ? most : bits)) { at = (command == CMD_RECORD) ? most : bits;_Stop(); }
+    if (command == CMD_RECORD) {                                                    // Only silence : TAPWrite() does waves
+        if (now - startedClock < MCH_CLOCK / LONGEST_WAVE) return;
+        startedClock += moved * MCH_CLOCK / rate;
+        _Record(moved);
+        return;
+    }
+    if (command == CMD_PLAY) {
+        at = startedAt + moved;
+        if (at >= bits) { at = bits;_Stop(); }
         return;
     }
     const bool isBack = command == CMD_BACK || command == CMD_LAST,isToGap = command >= CMD_NEXT;
@@ -111,6 +123,10 @@ static void KEEPINRAM(_Run)(int64_t now) {
 
 void TAPCommand(int new,int64_t now) {
     _Run(now);
+    if (tape != NULL && command == CMD_RECORD) {                                    // Silence after it, which a tape would have
+        TAPWrite(0,now);
+        _Record(rate * (GAP_SECONDS + 1));
+    }
     if (tape == NULL) { if (new == CMD_STOP) hasStopped = true; return; }
     if (new == CMD_EJECT || new == CMD_STOP) { command = CMD_PLAY;_Stop();return; }
     if (new == CMD_RECORD && isProtected) return;
@@ -129,7 +145,17 @@ uint8_t KEEPINRAM(TAPRead)(int64_t now) {
     return (at < bits && _Bit(at)) ? 1 : 0;
 }
 
-void TAPWrite(int bit,int64_t now) { if (command == CMD_RECORD) _Run(now); output = bit; }
+/**
+ * @brief      What is sent to the tape changes. Each half of a wave is made a whole number of samples, the nearest, as one is only one or two.
+ */
+void TAPWrite(int bit,int64_t now) {
+    if (tape != NULL && command == CMD_RECORD) {
+        const int64_t count = ((now - startedClock) * rate + MCH_CLOCK / 2) / MCH_CLOCK;
+        startedClock = now;
+        _Record((count < 1) ? 1 : count);
+    }
+    output = bit;
+}
 
 // *******************************************************************************************
 //
@@ -207,7 +233,11 @@ static void _MakeRight(void) {
  * @brief      A file that has been read is the tape now.
  */
 static bool _Use(const char *name,uint8_t *data,int size,int most) {
-    const bool isNew = size > NEW_HEADER && memcmp(data,"TAPE",4) == 0;
+    bool isNew = size >= NEW_HEADER && memcmp(data,"TAPE",4) == 0;
+    if (size == 0) {                                                                // A new tape
+        memset(data,0,NEW_HEADER);memcpy(data,"TAPE",4);_PutLong(data + 0x1C,USUAL_RATE);
+        size = NEW_HEADER;isNew = true;
+    }
     if (size < 5) return false;
     const int r = _Long(data + (isNew ? 0x1C : 0));
     if (r < 2000 || r > 100000) return false;
@@ -271,7 +301,7 @@ bool TAPInsert(const char *name) {
     int32_t size = (data == NULL) ? -1 : FSRead(h,data,MOST);
     if (size > 64 && memcmp(data,"RIFF",4) == 0) { memset(data,0,MOST);size = _ReadWAV(h,data); }
     FSClose(h);
-    const bool ok = data != NULL && size > 0 && _Use(path,data,size,MOST);
+    const bool ok = data != NULL && size >= 0 && _Use(path,data,size,MOST);
     if (!ok) { free(data);return false; }
     isOnStorage = true;
     return true;

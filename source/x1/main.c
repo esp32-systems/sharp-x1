@@ -65,6 +65,8 @@ static void _Options(void) {
         if (strcmp(option,"-debug") == 0) DBGStartStopped();
         #endif
         if (strcmp(option,"-turbo") == 0) MCHSetTurbo(true);
+        if (strcmp(option,"-nofm") == 0) MCHSetFM(false);
+        if (strcmp(option,"-200") == 0) MCHSetMonitor(false);
         if (strcmp(option,"-keypad") == 0) KEYSetCursors(true);
         if (strcmp(option,"-slow") == 0) TAPSetFast(false);
         if (value == NULL) continue;

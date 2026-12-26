@@ -16,7 +16,7 @@
 #
 # *******************************************************************************************
 
-APPS := $(patsubst %/Makefile,%,$(wildcard source/mz700/Makefile) $(wildcard source/tests/*/Makefile))
+APPS := $(patsubst %/Makefile,%,$(wildcard source/x1/Makefile) $(wildcard source/tests/*/Makefile))
 
 .PHONY: build compile clean list emulators
 
