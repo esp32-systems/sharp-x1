@@ -3,6 +3,7 @@
 ## 28th December 2026 : version 1.3
 
 - **On the SD card, everything is in `/sharp-x1`** : the ROMs in `/sharp-x1/system`, which were in `/roms`. It was `/x1` for the rest. Move yours, or it won't find them.
+- **The menu's lists start in `/sharp-x1`**, if it is there and nothing has been chosen yet, and not at the top of the card.
 
 ## 28th December 2026 : version 1.2
 
