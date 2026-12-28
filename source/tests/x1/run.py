@@ -120,16 +120,16 @@ def Graphic(port):
     return (((a ^ b) << 1) + c) & 0xFF
 
 def NoROMs(work):
-    os.makedirs(os.path.join(work,"roms/sharp-x1"))
+    os.makedirs(os.path.join(work,"sharp-x1/system"))
     font = bytes(Shape(n) for n in range(0x800))
-    open(os.path.join(work,"roms/sharp-x1/font8.x1"),"wb").write(font)
-    open(os.path.join(work,"roms/sharp-x1/font16.x1"),"wb").write(bytes(0x1000))
+    open(os.path.join(work,"sharp-x1/system/font8.x1"),"wb").write(font)
+    open(os.path.join(work,"sharp-x1/system/font16.x1"),"wb").write(bytes(0x1000))
     disk = os.path.join(work,"t.d88")
     data = bytes(Shape(n * 7) for n in range(256))
     for model in ("x1","turbo"):
         for sound,pitch in ("ay",1000),("fm",440 * 4000000 / 3579545):
             open(disk,"wb").write(Disk([ bytes(256),data ] + [ bytes(256) ] * 14))
-            open(os.path.join(work,"roms/sharp-x1/ipl.x1" + ("t" if model == "turbo" else "")),"wb").write(IPL(model,sound))
+            open(os.path.join(work,"sharp-x1/system/ipl.x1" + ("t" if model == "turbo" else "")),"wb").write(IPL(model,sound))
             frames = 400
             dump,picture,samples = Run(work,model,frames,"-start","/t.d88")
             hertz = Hertz(samples,frames)
@@ -172,7 +172,7 @@ def Wave(blocks):                                                               
     return b"TAPE" + bytes(0x18) + struct.pack("<III",8000,len(out),0) + bytes(sum(out[i + j] << (7 - j) for j in range(8)) for i in range(0,len(out),8))
 
 def WithROMs(work):
-    shutil.copytree(ROMS,os.path.join(work,"roms/sharp-x1"))
+    shutil.copytree(ROMS,os.path.join(work,"sharp-x1/system"))
     program = bytes([ 0xF3,0x18,0xFE ]) + bytes(Shape(n) for n in range(0x7FD))
     tape = os.path.join(work,"t.tap")
     for model in ("x1","turbo"):
