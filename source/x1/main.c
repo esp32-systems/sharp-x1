@@ -133,7 +133,7 @@ static bool _CheckROMs(void) {
     for (int i = 0;i < MCH_MODELS && !isModelAsked;i++) if (MCHHasModel(i)) { MCHSetModel(i);return true; }
     roms[ROM_IPL].isOptional = roms[ROM_FONT8].isOptional = false;
     CTLSetWaiting(true);
-    if (!ROMLoad("x1",roms,CTLUpdate)) return false;
+    if (!ROMLoad("sharp-x1",roms,CTLUpdate)) return false;
     CTLSetWaiting(false);
     return true;
 }
@@ -158,7 +158,7 @@ int MAINPROGRAM(void) {
     SNDInitialise();
     NETInitialise();
     if (!MCHInitialise()) { LOG("Not enough memory");return 1; }
-    if (!ROMLoad("x1",roms,CTLUpdate)) return 1;
+    if (!ROMLoad("sharp-x1",roms,CTLUpdate)) return 1;
     MCHSetROMs(roms);
     AUDInitialise(SNDGetSampleFrequency());
     INPInitialise();

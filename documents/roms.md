@@ -2,7 +2,7 @@
 
 They aren't included, as they are copyright.
 
-**Put them in `/roms/x1` on the SD card.** On a PC that is `roms/x1`, in the directory that the program is in, or `build/roms/x1` if you built it yourself.
+**Put them in `/roms/sharp-x1` on the SD card.** On a PC that is `roms/sharp-x1`, in the directory that the program is in, or `build/roms/sharp-x1` if you built it yourself.
 
 | File | Size | | SHA-256 |
 | --- | --- | --- | --- |

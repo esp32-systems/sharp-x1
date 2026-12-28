@@ -75,7 +75,7 @@ Letters, numbers and signs give what is on your own keyboard. These are differen
 
 ## The menu
 
-Arrow keys move and change, and RETURN chooses. What you choose is kept in `x1.cfg`, which is in `/x1` on the board.
+Arrow keys move and change, and RETURN chooses. What you choose is kept in `x1.cfg`, which is in `/sharp-x1` on the board.
 
 - **FM board** has better sound, for the games that use it. "Restart" after changing it.
 - **Turbo's monitor** : a few games for the turbo have two sets of pictures, and look which monitor there is.

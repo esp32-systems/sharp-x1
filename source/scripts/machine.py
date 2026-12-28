@@ -19,14 +19,14 @@ from control import *
 
 NAME = "the X1"
 GREETING = "X1CONTROL"
-ROMS = "x1"
+ROMS = "sharp-x1"
 HAS = "tape try turbo sound network profile regs load type joy"
 FRAME_RATE = 50   # Or 60, for typing's time
 REGISTERS = [ "AF","BC","DE","HL","IX","IY","SP","PC","AF'","BC'","DE'","HL'","I","R","IM","IFF" ]
 FLAGS = ("AF","SZ5H3PNC")
 JOYSTICK = { "left":1,"right":2,"up":4,"down":8,"fire":16,"fire2":32 }
 DRIVES = { "0":"0","1":"1","2":"2","3":"3" }
-START_DIRECTORY = "/x1"
+START_DIRECTORY = "/sharp-x1"
 
 @Command("reset [model]","turn it off and on, perhaps as another : x1 or turbo")
 def ResetCommand(link,storage,words,args):
