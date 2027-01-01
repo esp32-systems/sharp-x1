@@ -28,7 +28,7 @@ JOYSTICK = { "left":1,"right":2,"up":4,"down":8,"fire":16,"fire2":32 }
 DRIVES = { "0":"0","1":"1","2":"2","3":"3" }
 START_DIRECTORY = "/software/sharp-x1"
 
-@Command("reset [model]","turn it off and on, perhaps as another : x1 or turbo")
+@Command("reset [model]","turn it off and on, perhaps as another : x1 or turbo",words = (0,1))
 def ResetCommand(link,storage,words,args):
     models = [ "x1","turbo" ]
     if len(words) > 1 or (words and words[0].lower() not in models): raise ControlError("reset [" + " | ".join(models) + "]")
