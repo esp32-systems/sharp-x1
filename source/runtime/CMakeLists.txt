@@ -23,6 +23,7 @@ endif()
 
 add_compile_definitions(RUNTIME)
 add_compile_definitions(DEBUG)
+add_compile_definitions(YM_CLOCK=4000000)                                            # As on the board
 #
 #       The CPU debugger, as on the board, only if the application asks for it
 #       (CPU_DEBUGGER = 1 in its Makefile). -debug starts it stopped.
@@ -66,7 +67,7 @@ endif()
 
 include_directories(${LIBDIR}/include)
 foreach(part common display usb keyboard hid sound storage roms network z80 wd1793 ay8910 ym2151 x1 control)
-    if (EXISTS ${LIBDIR}/${part})
+    if (EXISTS ${LIBDIR}/${part}/src)
         include_directories(${LIBDIR}/${part}/include)
     elseif (EXISTS ${SHARED_DIR}/${part})
         include_directories(${SHARED_DIR}/${part}/include)
@@ -123,11 +124,11 @@ file(GLOB_RECURSE SHARED_LIB
     "${SHARED_DIR}/hid/src/*.c"
     "${SHARED_DIR}/roms/src/*.c"
     "${LIBDIR}/x1/src/*.c"
-    "${LIBDIR}/wd1793/src/*.c"
+    "${PARTS_DIR}/wd1793/src/*.c"
     "${LIBDIR}/ay8910/src/*.c"
-    "${LIBDIR}/ym2151/src/*.c"
+    "${PARTS_DIR}/ym2151/src/*.c"
     "${LIBDIR}/control/src/*.c"
-    "${LIBDIR}/z80/src/*.c"
+    "${PARTS_DIR}/z80/src/*.c"
     "${SHARED_DIR}/network/src/network.c")
 if (CPU_DEBUGGER)
     file(GLOB debugger_sources "${LIBDIR}/z80/debugger/*.c")
