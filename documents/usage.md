@@ -32,7 +32,7 @@ It needs a C compiler, CMake and SDL3. `build/x1 --help` lists the options.
 
 ## Starting a game
 
-Print Screen opens the menu. "Start a file" takes a `.d88` or `.2d` disk, or a `.tap` or `.wav` tape.
+Ctrl-F11 opens the menu. "Start a file" takes a `.d88` or `.2d` disk, or a `.tap` or `.wav` tape.
 
 - **It starts by itself.** If it has a second disk, put it in "Disk 1" : some won't start without it.
 - **If it doesn't work, try the other computer**, and "Restart". Most games are for the X1, and most of them work on a turbo.
@@ -43,7 +43,7 @@ Print Screen opens the menu. "Start a file" takes a `.d88` or `.2d` disk, or a `
 
 | | |
 | --- | --- |
-| Print Screen | The menu |
+| Ctrl-F11 | The menu |
 | Scroll Lock | The debugger |
 | Ctrl-F12 | Turbo |
 | Ctrl-Escape | Restart, as if it was turned off and on |
@@ -92,7 +92,7 @@ What is written goes to the disk's or tape's own file. For a new tape, make an e
 
 ## Controlling it from the PC
 
-`source/scripts/control.py` controls the emulator from a PC while it runs : the board, over its USB-C cable, or with `-r` the PC version, if that was started with `-control`. It copies files, starts programs, presses keys, takes pictures, reads and changes memory, and measures the speed. [control.md](control.md) has all its commands, as `-h` does.
+`source/scripts/control.py` controls the emulator from a PC while it runs : the board, over its USB-C cable, or with `-r` the PC version, if that was started with `-control`. In the Windows and Linux downloads it is beside the emulator, as `control.py`, and needs Python 3. It copies files, starts programs, presses keys, takes pictures, reads and changes memory, and measures the speed. [control.md](control.md) has all its commands, as `-h` does.
 
 ```
 control.py shot   save the display, as shot.png
