@@ -92,7 +92,7 @@ static bool drawBox = true;                                                     
  */
 static void _StartAtHome(void) {
     FSOBJECTINFO info;
-    if (strcmp(directory,"/") == 0 && FSStatus("/sharp-x1",&info) >= 0 && info.isDirectory) strcpy(directory,"/sharp-x1");
+    if (strcmp(directory,"/") == 0 && FSStatus("/software/sharp-x1",&info) >= 0 && info.isDirectory) strcpy(directory,"/software/sharp-x1");
 }
 
 static void _Open(void);

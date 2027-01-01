@@ -26,7 +26,7 @@ REGISTERS = [ "AF","BC","DE","HL","IX","IY","SP","PC","AF'","BC'","DE'","HL'","I
 FLAGS = ("AF","SZ5H3PNC")
 JOYSTICK = { "left":1,"right":2,"up":4,"down":8,"fire":16,"fire2":32 }
 DRIVES = { "0":"0","1":"1","2":"2","3":"3" }
-START_DIRECTORY = "/sharp-x1"
+START_DIRECTORY = "/software/sharp-x1"
 
 @Command("reset [model]","turn it off and on, perhaps as another : x1 or turbo")
 def ResetCommand(link,storage,words,args):
