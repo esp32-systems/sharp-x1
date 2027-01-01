@@ -13,6 +13,7 @@ It needs a C compiler, CMake and SDL3. `build/x1 --help` lists the options.
 
 | | |
 | --- | --- |
+| `<file>` | Start this file, from anywhere on the PC. It can be before or after the options |
 | `-start <file>` | A disk or tape on the storage, that it starts from |
 | `-load <file>` | The same, from anywhere on the PC. What is written to it isn't kept |
 | `-disk0 <file>` to `-disk3` | A disk on the storage, in a drive |
