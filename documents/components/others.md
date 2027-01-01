@@ -1,5 +1,6 @@
 # The rest
 
+- What all the emulators share (the display, USB, storage, network and so on) is a submodule, `source/shared`, from https://github.com/esp32-systems/components. Clone with `--recurse-submodules`, or the build fetches it. A part in `source/components` is used before one that is there.
 - `z80` : the Z80, and its debugger. From `mz-700`.
 - `wd1793` : the disk controller. From `sam-coupe`, with high density.
 - `ay8910` : from `sam-coupe`'s family, for 2MHz.
